@@ -309,10 +309,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
           child: TextField(
             controller: _search,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Найти переписку',
-              prefixIcon: Icon(Icons.search),
-              border: OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.search, size: 20),
+              filled: true,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
               isDense: true,
             ),
             onChanged: (_) => setState(() {}),
@@ -321,17 +327,21 @@ class _MessagesScreenState extends State<MessagesScreen> {
         // фильтр по видам переписок
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final f in _filters.entries)
-                ChoiceChip(
-                  label: Text(f.value),
-                  selected: _filter == f.key,
-                  onSelected: (_) => setState(() => _filter = f.key),
-                ),
-            ],
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final f in _filters.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(f.value),
+                      selected: _filter == f.key,
+                      onSelected: (_) => setState(() => _filter = f.key),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         const Divider(height: 1),

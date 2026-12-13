@@ -37,19 +37,35 @@ class _MessageFileState extends State<MessageFile> {
   String get _type => widget.message['file_type'] as String? ?? '';
   int get _size => widget.message['file_size'] as int? ?? 0;
 
-  @override
+    @override
   void initState() {
     super.initState();
+    _loadImage();
+  }
 
-    // картинку загружаем сразу, чтобы показать её в сообщении.
-    // Список строит только видимые сообщения: при прокрутке назад этот виджет
-    // создаётся заново, поэтому скачанное храним в _loaded и не качаем повторно
+  @override
+  void didUpdateWidget(covariant MessageFile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // виджет переиспользован для другого сообщения (нет ключа в списке) —
+    // перезагружаем картинку под новое сообщение
+    if (oldWidget.path != widget.path ||
+        oldWidget.message['id'] != widget.message['id']) {
+      _loadImage();
+    }
+  }
+
+  // картинку загружаем сразу, чтобы показать её в сообщении.
+  // Список строит только видимые сообщения: при прокрутке назад этот виджет
+  // создаётся заново, поэтому скачанное храним в _loaded и не качаем повторно
+  void _loadImage() {
     if (_type.startsWith('image/')) {
       final key = '${widget.path}/${widget.message['id']}';
       _image = _loaded.putIfAbsent(
         key,
         () => widget.api.messageFile(widget.path, widget.message['id']),
       );
+    } else {
+      _image = null;
     }
   }
 

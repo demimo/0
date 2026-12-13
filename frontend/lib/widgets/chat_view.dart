@@ -381,7 +381,12 @@ class _ChatViewState extends State<ChatView> {
           // файл сообщения: картинка или карточка «Скачать»
           if (m['file_name'] != null) ...[
             const SizedBox(height: 4),
-            MessageFile(api: widget.api, path: widget.path, message: m),
+            MessageFile(
+              key: ValueKey(m['id']),
+              api: widget.api,
+              path: widget.path,
+              message: m,
+            ),
           ],
           // текст; у сообщения только с файлом его нет
           if ((m['text'] as String).isNotEmpty) SelectableText(m['text']),
@@ -434,25 +439,28 @@ class _ChatViewState extends State<ChatView> {
                     final mine = m['author_id'] == widget.myProfileId;
 
                     // свои сообщения — справа, чужие — слева с аватаром и именем автора
-                    return Align(
-                      alignment: mine
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (!mine)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4, right: 8),
-                              child: Avatar(
-                                api: widget.api,
-                                profile: _profiles[m['author_id']],
-                                radius: 16,
+                    return KeyedSubtree(
+                      key: ValueKey(m['id']),
+                      child: Align(
+                        alignment: mine
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (!mine)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4, right: 8),
+                                child: Avatar(
+                                  api: widget.api,
+                                  profile: _profiles[m['author_id']],
+                                  radius: 16,
+                                ),
                               ),
-                            ),
-                          Flexible(child: _bubble(m, mine)),
-                        ],
+                            Flexible(child: _bubble(m, mine)),
+                          ],
+                        ),
                       ),
                     );
                   },
