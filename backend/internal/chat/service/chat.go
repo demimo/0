@@ -79,42 +79,6 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		})
 	}
 
-	personalLasts, err := s.personalTaskMessageRepo.ListLast(profileID)
-	if err != nil {
-		return nil, err
-	}
-
-	lastPersonalIDs := []int64{}
-	for _, last := range personalLasts {
-		lastPersonalIDs = append(lastPersonalIDs, last.TaskID)
-	}
-	personal, err := s.taskService.ListPersonalTasksByIDs(profileID, lastPersonalIDs)
-	if err != nil {
-		return nil, err
-	}
-	personalTasks := map[int64]*taskmodels.PersonalTask{}
-	for _, t := range personal {
-		personalTasks[t.ID] = t
-	}
-
-	for _, last := range personalLasts {
-
-		task := personalTasks[last.TaskID]
-		if task == nil {
-			continue
-		}
-
-		chats = append(chats, &models.Chat{
-			Kind:         "personal_task",
-			ID:           task.ID,
-			Title:        task.Title,
-			LastAuthorID: &last.AuthorID,
-			LastText:     last.Text,
-			LastFileID:   last.FileID,
-			LastAt:       &last.CreatedAt,
-		})
-	}
-
 	directLasts, err := s.directMessageRepo.ListLast(profileID)
 	if err != nil {
 		return nil, err

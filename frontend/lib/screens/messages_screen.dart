@@ -69,7 +69,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   IconData _icon(String kind) => switch (kind) {
     'company' => Icons.business,
-    'personal_task' => Icons.person_outline,
     'direct' => Icons.account_circle_outlined,
     _ => Icons.task_alt,
   };
@@ -136,13 +135,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
       final Widget screen = switch (chat['kind']) {
         'company' => CompanyScreen(api: widget.api, companyId: id),
         'direct' => ProfileScreen(api: widget.api, profileId: id),
-        'personal_task' => TaskScreen(
-          api: widget.api,
-          personal: true,
-          taskId: id,
-          members: const [],
-          profiles: const {},
-        ),
         _ => await _companyTaskScreen(id),
       };
 
@@ -181,7 +173,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
   String _preview(Map<String, dynamic> chat) {
     final where = switch (chat['kind']) {
       'company' => 'Чат компании',
-      'personal_task' => 'Личная задача',
       'direct' => 'Личные сообщения',
       _ => chat['subtitle'] ?? 'Задача',
     };
@@ -326,7 +317,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   bool _matches(String kind) => switch (_filter) {
     'direct' => kind == 'direct',
-    'tasks' => kind == 'company_task' || kind == 'personal_task',
+    'tasks' => kind == 'company_task',
     'companies' => kind == 'company',
     _ => true,
   };

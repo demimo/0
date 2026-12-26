@@ -9,19 +9,17 @@ import (
 )
 
 type ChatService struct {
-	companyTaskMessageRepo  *repository.CompanyTaskMessageRepo
-	personalTaskMessageRepo *repository.PersonalTaskMessageRepo
-	companyMessageRepo      *repository.CompanyMessageRepo
-	directMessageRepo       *repository.DirectMessageRepo
-	taskService             *taskservice.TaskService
-	companyService          *companyservice.CompanyService
-	userService             *userservice.UserService
-	fileService             *fileservice.FileService
+	companyTaskMessageRepo *repository.CompanyTaskMessageRepo
+	companyMessageRepo     *repository.CompanyMessageRepo
+	directMessageRepo      *repository.DirectMessageRepo
+	taskService            *taskservice.TaskService
+	companyService         *companyservice.CompanyService
+	userService            *userservice.UserService
+	fileService            *fileservice.FileService
 }
 
 func NewChatService(
 	companyTaskMessageRepo *repository.CompanyTaskMessageRepo,
-	personalTaskMessageRepo *repository.PersonalTaskMessageRepo,
 	companyMessageRepo *repository.CompanyMessageRepo,
 	directMessageRepo *repository.DirectMessageRepo,
 	taskService *taskservice.TaskService,
@@ -30,13 +28,12 @@ func NewChatService(
 	fileService *fileservice.FileService,
 ) *ChatService {
 	return &ChatService{
-		companyTaskMessageRepo:  companyTaskMessageRepo,
-		personalTaskMessageRepo: personalTaskMessageRepo,
-		companyMessageRepo:      companyMessageRepo,
-		directMessageRepo:       directMessageRepo,
-		taskService:             taskService,
-		companyService:          companyService,
-		userService:             userService,
-		fileService:             fileService,
+		companyTaskMessageRepo: companyTaskMessageRepo,
+		companyMessageRepo:     companyMessageRepo,
+		directMessageRepo:      directMessageRepo,
+		taskService:            taskService,
+		companyService:         companyService,
+		userService:            userService,
+		fileService:            fileService,
 	}
 }

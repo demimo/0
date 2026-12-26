@@ -135,19 +135,23 @@ class Api {
     '/companies/$companyId/members/$profileId/transfer-ownership',
   );
 
-  String taskMessagesPath(bool personal, int taskId) =>
-      '${_taskPath(personal, taskId)}/messages';
+  String companyTaskMessagesPath(int taskId) =>
+      '/company-tasks/$taskId/messages';
   String companyMessagesPath(int companyId) => '/companies/$companyId/messages';
 
-  Future<List<dynamic>> chats() async => await _send('GET', '/me/chats');
+  Future<List<dynamic>> chats() async {
+    final chats = await _send('GET', '/me/chats') as List;
+    const kinds = {'company', 'company_task', 'direct'};
+    return chats.where((chat) => kinds.contains(chat['kind'])).toList();
+  }
 
   String directMessagesPath(int profileId) => '/profiles/$profileId/messages';
 
   String chatPath(Map<String, dynamic> chat) => switch (chat['kind']) {
     'company' => companyMessagesPath(chat['id']),
-    'personal_task' => taskMessagesPath(true, chat['id']),
+    'company_task' => companyTaskMessagesPath(chat['id']),
     'direct' => directMessagesPath(chat['id']),
-    _ => taskMessagesPath(false, chat['id']),
+    _ => throw ArgumentError.value(chat['kind'], 'kind'),
   };
 
   Future<List<dynamic>> messages(String path, {int beforeId = 0}) async =>

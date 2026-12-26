@@ -172,6 +172,14 @@ class _TaskScreenState extends State<TaskScreen> {
       );
     }
 
+    final details = _details();
+    if (_personal) {
+      return Scaffold(
+        appBar: AppBar(title: Text(_task!['title'])),
+        body: details,
+      );
+    }
+
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -186,140 +194,9 @@ class _TaskScreenState extends State<TaskScreen> {
         ),
         body: TabBarView(
           children: [
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _section('Статус', [
-                          if (_canEdit)
-                            SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: 'new',
-                                  label: Text('Новая'),
-                                ),
-                                ButtonSegment(
-                                  value: 'in_progress',
-                                  label: Text('В работе'),
-                                ),
-                                ButtonSegment(
-                                  value: 'done',
-                                  label: Text('Готово'),
-                                ),
-                              ],
-                              selected: {_task!['status']},
-                              onSelectionChanged: (s) => _setStatus(s.first),
-                            )
-                          else
-                            Text(statusName(_task!['status'])),
-                        ]),
-
-                        if (!_personal)
-                          _section('Люди', [
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const CircleAvatar(
-                                child: Icon(Icons.business),
-                              ),
-                              title: Text(_companyName ?? '…'),
-                              subtitle: const Text('Компания'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: _openCompany,
-                            ),
-                            _person(_task!['author_id'], 'Поставил'),
-                            const SizedBox(height: 8),
-                            if (_canEdit)
-                              DropdownButtonFormField<int>(
-                                key: ValueKey(_task!['responsible_id']),
-                                initialValue: _task!['responsible_id'],
-                                decoration: const InputDecoration(
-                                  labelText: 'Ответственный',
-                                ),
-                                items: [
-                                  for (final m in widget.members)
-                                    DropdownMenuItem(
-                                      value: m['profile_id'] as int,
-                                      child: Row(
-                                        children: [
-                                          Avatar(
-                                            api: widget.api,
-                                            profile: widget
-                                                .profiles[m['profile_id']],
-                                            radius: 12,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(_name(m['profile_id'])),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                                onChanged: (id) {
-                                  if (id != null &&
-                                      id != _task!['responsible_id']) {
-                                    _setResponsible(id);
-                                  }
-                                },
-                              )
-                            else
-                              _person(
-                                _task!['responsible_id'],
-                                'Ответственный',
-                              ),
-                          ]),
-                        _section('Задача', [
-                          TextField(
-                            controller: _title,
-                            readOnly: !_canEdit,
-                            decoration: const InputDecoration(
-                              labelText: 'Название',
-                            ),
-                          ),
-                          TextField(
-                            controller: _description,
-                            readOnly: !_canEdit,
-                            maxLines: 5,
-                            decoration: const InputDecoration(
-                              labelText: 'Описание',
-                            ),
-                          ),
-                          if (_canEdit)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: FilledButton.tonal(
-                                  onPressed: _save,
-                                  child: const Text('Сохранить'),
-                                ),
-                              ),
-                            ),
-                        ]),
-                        if (_canDelete) ...[
-                          const SizedBox(height: 16),
-                          OutlinedButton(
-                            onPressed: _delete,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Theme.of(context)
-                                  .colorScheme
-                                  .error,
-                            ),
-                            child: const Text('Удалить задачу'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
+            details,
             ChatView(
-              path: widget.api.taskMessagesPath(_personal, widget.taskId),
+              path: widget.api.companyTaskMessagesPath(widget.taskId),
               api: widget.api,
               profiles: widget.profiles,
               myProfileId: _myProfileId!,
@@ -327,6 +204,121 @@ class _TaskScreenState extends State<TaskScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _details() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _section('Статус', [
+                  if (_canEdit)
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'new', label: Text('Новая')),
+                        ButtonSegment(
+                          value: 'in_progress',
+                          label: Text('В работе'),
+                        ),
+                        ButtonSegment(value: 'done', label: Text('Готово')),
+                      ],
+                      selected: {_task!['status']},
+                      onSelectionChanged: (s) => _setStatus(s.first),
+                    )
+                  else
+                    Text(statusName(_task!['status'])),
+                ]),
+
+                if (!_personal)
+                  _section('Люди', [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(child: Icon(Icons.business)),
+                      title: Text(_companyName ?? '…'),
+                      subtitle: const Text('Компания'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _openCompany,
+                    ),
+                    _person(_task!['author_id'], 'Поставил'),
+                    const SizedBox(height: 8),
+                    if (_canEdit)
+                      DropdownButtonFormField<int>(
+                        key: ValueKey(_task!['responsible_id']),
+                        initialValue: _task!['responsible_id'],
+                        decoration: const InputDecoration(
+                          labelText: 'Ответственный',
+                        ),
+                        items: [
+                          for (final m in widget.members)
+                            DropdownMenuItem(
+                              value: m['profile_id'] as int,
+                              child: Row(
+                                children: [
+                                  Avatar(
+                                    api: widget.api,
+                                    profile: widget.profiles[m['profile_id']],
+                                    radius: 12,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(_name(m['profile_id'])),
+                                ],
+                              ),
+                            ),
+                        ],
+                        onChanged: (id) {
+                          if (id != null && id != _task!['responsible_id']) {
+                            _setResponsible(id);
+                          }
+                        },
+                      )
+                    else
+                      _person(_task!['responsible_id'], 'Ответственный'),
+                  ]),
+                _section('Задача', [
+                  TextField(
+                    controller: _title,
+                    readOnly: !_canEdit,
+                    decoration: const InputDecoration(labelText: 'Название'),
+                  ),
+                  TextField(
+                    controller: _description,
+                    readOnly: !_canEdit,
+                    maxLines: 5,
+                    decoration: const InputDecoration(labelText: 'Описание'),
+                  ),
+                  if (_canEdit)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.tonal(
+                          onPressed: _save,
+                          child: const Text('Сохранить'),
+                        ),
+                      ),
+                    ),
+                ]),
+                if (_canDelete) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: _delete,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    child: const Text('Удалить задачу'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

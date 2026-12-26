@@ -91,6 +91,7 @@ func (c *Cleanup) Run(before time.Time) error {
 		return err
 	}
 
+	// Старые сообщения и их вложения хранятся до удаления личной задачи.
 	_, err = c.db.Exec(
 		`DELETE FROM chats.personal_task_messages m
 		 WHERE NOT EXISTS (SELECT 1 FROM tasks.personal_tasks t WHERE t.id = m.task_id)`,

@@ -123,12 +123,10 @@ func main() {
 	taskHandler := taskhandler.NewTaskHandler(taskService)
 
 	companyTaskMessageRepo := chatrepository.NewCompanyTaskMessageRepo(chatDB)
-	personalTaskMessageRepo := chatrepository.NewPersonalTaskMessageRepo(chatDB)
 	companyMessageRepo := chatrepository.NewCompanyMessageRepo(chatDB)
 	directMessageRepo := chatrepository.NewDirectMessageRepo(chatDB)
 	chatService := chatservice.NewChatService(
 		companyTaskMessageRepo,
-		personalTaskMessageRepo,
 		companyMessageRepo,
 		directMessageRepo,
 		taskService,
@@ -199,13 +197,10 @@ func main() {
 	mux.HandleFunc("GET /me/chats", requireAuth(chatHandler.ListChats))
 	mux.HandleFunc("GET /company-tasks/{id}/messages", requireAuth(chatHandler.ListCompanyTaskMessages))
 	mux.HandleFunc("POST /company-tasks/{id}/messages", requireAuth(chatHandler.SendCompanyTaskMessage))
-	mux.HandleFunc("GET /personal-tasks/{id}/messages", requireAuth(chatHandler.ListPersonalTaskMessages))
-	mux.HandleFunc("POST /personal-tasks/{id}/messages", requireAuth(chatHandler.SendPersonalTaskMessage))
 	mux.HandleFunc("GET /companies/{id}/messages", requireAuth(chatHandler.ListCompanyMessages))
 	mux.HandleFunc("POST /companies/{id}/messages", requireAuth(chatHandler.SendCompanyMessage))
 
 	mux.HandleFunc("GET /company-tasks/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetCompanyTaskMessageFile))
-	mux.HandleFunc("GET /personal-tasks/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetPersonalTaskMessageFile))
 	mux.HandleFunc("GET /companies/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetCompanyMessageFile))
 
 	mux.HandleFunc("GET /profiles/{id}/messages", requireAuth(chatHandler.ListDirectMessages))

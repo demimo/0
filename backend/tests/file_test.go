@@ -166,15 +166,11 @@ func TestTaskChatFile(t *testing.T) {
 func TestFileMetadataInMessagesAndChats(t *testing.T) {
 	_, _, author, me, companyID := taskSetup(t)
 	taskID := createTask(t, author, me, companyID)
-	personal := me.do("POST", "/me/tasks", map[string]string{"title": "Мои файлы"})
-	expect(t, "личная задача", personal, http.StatusCreated)
-	personalID := int64(personal.body["id"].(float64))
 
 	paths := map[string]string{
-		"company":       fmt.Sprintf("/companies/%d/messages", companyID),
-		"company_task":  fmt.Sprintf("/company-tasks/%d/messages", taskID),
-		"personal_task": fmt.Sprintf("/personal-tasks/%d/messages", personalID),
-		"direct":        fmt.Sprintf("/profiles/%d/messages", profileID(author)),
+		"company":      fmt.Sprintf("/companies/%d/messages", companyID),
+		"company_task": fmt.Sprintf("/company-tasks/%d/messages", taskID),
+		"direct":       fmt.Sprintf("/profiles/%d/messages", profileID(author)),
 	}
 	for kind, path := range paths {
 		expect(t, kind, me.sendFile(path, "начало", "первый.txt", "text/plain", []byte("abc")), http.StatusCreated)

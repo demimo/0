@@ -54,16 +54,6 @@ func TestTaskChat(t *testing.T) {
 	stranger, _ := register(t)
 	expect(t, "посторонний", stranger.do("GET", path, nil), http.StatusForbidden)
 
-	personal := author.do("POST", "/me/tasks", map[string]string{"title": "Личное"})
-	personalID := int64(personal.body["id"].(float64))
-	personalPath := fmt.Sprintf("/personal-tasks/%d/messages", personalID)
-	expect(t, "автор пишет в личную", author.do("POST", personalPath, map[string]string{"text": "сообщение"}), http.StatusCreated)
-	expect(t, "чужой читает личную", worker.do("GET", personalPath, nil), http.StatusNotFound)
-
-	if len(author.do("GET", personalPath, nil).list) != 1 {
-		t.Fatal("заметок в личной задаче не одна")
-	}
-
 	expect(t, "удаление задачи", owner.do("DELETE", fmt.Sprintf("/company-tasks/%d", taskID), nil), http.StatusNoContent)
 	expect(t, "чат после удаления", owner.do("GET", path, nil), http.StatusNotFound)
 }

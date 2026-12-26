@@ -90,11 +90,6 @@ func main() {
 		for i := 0; i < *personalCount; i++ {
 			task := c.do("POST", "/me/tasks", map[string]any{"title": taskTitle(), "description": "Личная задача"})
 			c.do("PUT", fmt.Sprintf("/personal-tasks/%d", id(task)), map[string]any{"status": pick(statuses)})
-			if i < 3 {
-				for j := 0; j < 5; j++ {
-					c.do("POST", fmt.Sprintf("/personal-tasks/%d/messages", id(task)), map[string]any{"text": pick(phrases)})
-				}
-			}
 		}
 	}
 

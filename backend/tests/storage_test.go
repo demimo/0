@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"strconv"
 	"testing"
@@ -10,7 +11,7 @@ import (
 func TestStorageQuota(t *testing.T) {
 	expect(t, "место без входа", newClient(t).do("GET", "/me/storage", nil), http.StatusUnauthorized)
 
-	me, _ := register(t)
+	me, companyID, _ := createCompany(t)
 	quotaMB, _ := strconv.Atoi(envValue("STORAGE_QUOTA_MB"))
 
 	res := me.do("GET", "/me/storage", nil)
@@ -26,18 +27,15 @@ func TestStorageQuota(t *testing.T) {
 		t.Fatalf("место после аватара: %v", res.body)
 	}
 
-	task := me.do("POST", "/me/tasks", map[string]string{"title": "Файлы"})
-	path := "/personal-tasks/" + strconv.Itoa(int(task.body["id"].(float64))) + "/messages"
+	path := fmt.Sprintf("/companies/%d/messages", companyID)
 	expect(t, "сверх места", me.upload("POST", path, "", "b.bin", "application/octet-stream", half), http.StatusRequestEntityTooLarge)
 
 	expect(t, "маленький файл", me.upload("POST", path, "", "c.txt", "text/plain", []byte("c")), http.StatusCreated)
 }
 
 func TestConcurrentStorageQuota(t *testing.T) {
-	me, _ := register(t)
-	task := me.do("POST", "/me/tasks", map[string]string{"title": "Одновременные загрузки"})
-	expect(t, "личная задача", task, http.StatusCreated)
-	path := "/personal-tasks/" + strconv.Itoa(int(task.body["id"].(float64))) + "/messages"
+	me, companyID, _ := createCompany(t)
+	path := fmt.Sprintf("/companies/%d/messages", companyID)
 	quotaMB, _ := strconv.Atoi(envValue("STORAGE_QUOTA_MB"))
 	half := bytes.Repeat([]byte("a"), (quotaMB<<20)/2+1)
 

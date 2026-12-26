@@ -63,29 +63,6 @@ func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]
 	return list, rows.Err()
 }
 
-func (r *PersonalTaskRepo) ListByIDs(authorID int64, ids []int64) ([]*models.PersonalTask, error) {
-	rows, err := r.db.Query(
-		`SELECT id, author_id, title, description, status, created_at
-		 FROM personal_tasks WHERE author_id = $1 AND id = ANY($2)`, authorID, ids,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	list := []*models.PersonalTask{}
-	for rows.Next() {
-		var t models.PersonalTask
-		err := rows.Scan(&t.ID, &t.AuthorID, &t.Title, &t.Description, &t.Status, &t.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, &t)
-	}
-
-	return list, rows.Err()
-}
-
 func (r *PersonalTaskRepo) Update(t *models.PersonalTask) error {
 
 	_, err := r.db.Exec(

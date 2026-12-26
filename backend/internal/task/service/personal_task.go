@@ -26,10 +26,6 @@ func (s *TaskService) ListPersonalTasks(profileID, beforeID int64, limit int) ([
 	return s.personalTaskRepo.ListByAuthor(profileID, beforeID, limit)
 }
 
-func (s *TaskService) ListPersonalTasksByIDs(profileID int64, ids []int64) ([]*models.PersonalTask, error) {
-	return s.personalTaskRepo.ListByIDs(profileID, ids)
-}
-
 func (s *TaskService) GetPersonalTask(profileID, taskID int64) (*models.PersonalTask, error) {
 
 	task, err := s.personalTaskRepo.GetByID(taskID)
