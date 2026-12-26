@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"backend/internal/platform/files"
+	fileservice "backend/internal/file/service"
 	"backend/internal/user/repository"
 )
 
@@ -16,7 +16,7 @@ type UserService struct {
 	accountRepo *repository.AccountRepo
 	profileRepo *repository.ProfileRepo
 	sessionRepo *repository.SessionRepo
-	files       *files.Files // хранение картинок аватаров
+	fileService *fileservice.FileService // хранение картинок аватаров
 
 	// неудачные попытки входа по логину — от подбора пароля; хранятся в памяти
 	// и сбрасываются при перезапуске сервера
@@ -34,13 +34,13 @@ func NewUserService(
 	accountRepo *repository.AccountRepo,
 	profileRepo *repository.ProfileRepo,
 	sessionRepo *repository.SessionRepo,
-	files *files.Files,
+	fileService *fileservice.FileService,
 ) *UserService {
 	return &UserService{
 		accountRepo:  accountRepo,
 		profileRepo:  profileRepo,
 		sessionRepo:  sessionRepo,
-		files:        files,
+		fileService:  fileService,
 		failedLogins: map[string]*failedLogin{},
 	}
 }

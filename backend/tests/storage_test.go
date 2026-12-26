@@ -8,6 +8,8 @@ import (
 )
 
 func TestStorageQuota(t *testing.T) {
+	expect(t, "место без входа", newClient(t).do("GET", "/me/storage", nil), http.StatusUnauthorized)
+
 	me, _ := register(t)
 	quotaMB, _ := strconv.Atoi(envValue("STORAGE_QUOTA_MB"))
 
@@ -33,4 +35,37 @@ func TestStorageQuota(t *testing.T) {
 
 	// маленький файл ещё влезает
 	expect(t, "маленький файл", me.upload("POST", path, "", "c.txt", "text/plain", []byte("c")), http.StatusCreated)
+}
+
+func TestConcurrentStorageQuota(t *testing.T) {
+	me, _ := register(t)
+	task := me.do("POST", "/me/tasks", map[string]string{"title": "Одновременные загрузки"})
+	expect(t, "личная задача", task, http.StatusCreated)
+	path := "/personal-tasks/" + strconv.Itoa(int(task.body["id"].(float64))) + "/messages"
+	quotaMB, _ := strconv.Atoi(envValue("STORAGE_QUOTA_MB"))
+	half := bytes.Repeat([]byte("a"), (quotaMB<<20)/2+1)
+
+	// У аватара и вложения одна квота, места хватает только на один из файлов.
+	var avatar, message int
+	t.Run("загрузки", func(t *testing.T) {
+		t.Run("аватар", func(t *testing.T) {
+			t.Parallel()
+			c := &client{t: t, session: me.session}
+			avatar = c.upload("PUT", "/me/avatar", "", "a.png", "image/png", half).status
+		})
+		t.Run("вложение", func(t *testing.T) {
+			t.Parallel()
+			c := &client{t: t, session: me.session}
+			message = c.sendFile(path, "", "b.txt", "text/plain", half).status
+		})
+	})
+	if !(avatar == http.StatusOK && message == http.StatusRequestEntityTooLarge ||
+		avatar == http.StatusRequestEntityTooLarge && message == http.StatusCreated) {
+		t.Fatalf("ожидали одну успешную загрузку и один отказ, аватар %d, вложение %d", avatar, message)
+	}
+	usage := me.do("GET", "/me/storage", nil)
+	expect(t, "занятое место", usage, http.StatusOK)
+	if usage.body["used"] != float64(len(half)) {
+		t.Fatalf("занято больше одного файла: %v", usage.body)
+	}
 }

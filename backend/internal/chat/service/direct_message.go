@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"backend/internal/chat/models"
-	"backend/internal/platform/files"
+	filemodels "backend/internal/file/models"
 )
 
 // Личные сообщения: написать можно любому пользователю, кроме себя.
@@ -15,11 +15,18 @@ import (
 // Возвращает сообщения переписки с otherID по порядку отправки, не больше limit:
 // новые после afterID, иначе последние до beforeID.
 func (s *ChatService) ListDirectMessages(profileID, otherID, afterID, beforeID int64, limit int) ([]*models.DirectMessage, error) {
-	return s.directMessageRepo.List(profileID, otherID, afterID, beforeID, limit)
+	messages, err := s.directMessageRepo.List(profileID, otherID, afterID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := loadAttachments(s.fileService, messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 // Отправляет личное сообщение пользователю otherID. upload — nil, если файла нет.
-func (s *ChatService) SendDirectMessage(profileID, otherID int64, text string, upload *files.Upload) (*models.DirectMessage, error) {
+func (s *ChatService) SendDirectMessage(profileID, otherID int64, text string, upload *filemodels.Upload) (*models.DirectMessage, error) {
 	// самому себе не пишем
 	if profileID == otherID {
 		return nil, ErrSelfMessage
@@ -37,16 +44,8 @@ func (s *ChatService) SendDirectMessage(profileID, otherID int64, text string, u
 		Text:        text,
 	}
 
-	// есть файл — сохраняем его в хранилище файлов
-	if upload != nil {
-		file, err := s.files.Save(profileID, *upload)
-		if err != nil {
-			return nil, err
-		}
-		message.FileID = &file.ID
-		message.FileName = file.Name
-		message.FileType = file.Type
-		message.FileSize = file.Size
+	if err := s.saveAttachment(profileID, upload, &message.Attachment); err != nil {
+		return nil, err
 	}
 
 	// сохраняем сообщение в бд
@@ -73,11 +72,5 @@ func (s *ChatService) GetDirectMessageFile(profileID, otherID, messageID int64) 
 		return "", "", nil, sql.ErrNoRows
 	}
 
-	// открываем файл
-	file, reader, err := s.files.Get(*message.FileID)
-	if err != nil {
-		return "", "", nil, err
-	}
-
-	return file.Name, file.Type, reader, nil
+	return s.openAttachment(*message.FileID)
 }

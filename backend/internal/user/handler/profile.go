@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	filehandler "backend/internal/file/handler"
 	"backend/internal/platform"
-	"backend/internal/platform/files"
 )
 
 // GET /profiles/{id}: любой профиль, профили публичные.
@@ -101,22 +101,6 @@ func (h *UserHandler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
 	platform.WriteJSON(w, 200, profile)
 }
 
-// GET /me/storage: сколько места занимают свои файлы — {used, quota} в байтах.
-func (h *UserHandler) GetStorage(w http.ResponseWriter, r *http.Request) {
-	// узнаём, кто отправил запрос
-	accountID := platform.CurrentAccountID(r)
-
-	// вызываем сервис
-	used, quota, err := h.userService.GetStorage(accountID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	// отдаём занятое и доступное место
-	platform.WriteJSON(w, 200, map[string]int64{"used": used, "quota": quota})
-}
-
 // PUT /me/profile: меняет свой профиль.
 // Поля, которых нет в запросе, не меняются.
 func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
@@ -156,32 +140,22 @@ func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 // PUT /me/avatar: поставить аватар. Картинка приходит формой multipart/form-data в поле file.
 func (h *UserHandler) SetAvatar(w http.ResponseWriter, r *http.Request) {
-	// читаем форму: большие файлы Go сам сохраняет во временную папку
-	err := r.ParseMultipartForm(32 << 20)
+	upload, err := filehandler.ReadUpload(r)
 	if err != nil {
-		platform.BadRequest(w, "неверная форма")
+		platform.WriteError(w, err)
 		return
 	}
-
-	// достаём картинку из формы
-	part, header, err := r.FormFile("file")
-	if err != nil {
+	if upload == nil {
 		platform.BadRequest(w, "нужна картинка в поле file")
 		return
 	}
-
-	upload := files.Upload{
-		Reader: part,
-		Name:   header.Filename,
-		Type:   header.Header.Get("Content-Type"),
-		Size:   header.Size,
-	}
+	defer upload.Close()
 
 	// узнаём, кто отправил запрос
 	accountID := platform.CurrentAccountID(r)
 
 	// вызываем сервис
-	profile, err := h.userService.SetAvatar(accountID, upload)
+	profile, err := h.userService.SetAvatar(accountID, *upload)
 	if err != nil {
 		platform.WriteError(w, err)
 		return

@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	filemodels "backend/internal/file/models"
+)
 
 // Chat — переписка в списке «Сообщения»: где она и какое в ней последнее сообщение.
 type Chat struct {
@@ -13,6 +17,16 @@ type Chat struct {
 	// последнее сообщение; сообщений нет — полей last_* в ответе нет
 	LastAuthorID *int64     `json:"last_author_id,omitempty"`
 	LastText     string     `json:"last_text,omitempty"`
+	LastFileID   *int64     `json:"-"`
 	LastFileName string     `json:"last_file_name,omitempty"`
 	LastAt       *time.Time `json:"last_at,omitempty"`
+}
+
+func (c *Chat) AttachmentID() *int64 {
+	return c.LastFileID
+}
+
+// В списке переписок показываем только имя вложения последнего сообщения.
+func (c *Chat) SetAttachment(file *filemodels.File) {
+	c.LastFileName = file.Name
 }

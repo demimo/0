@@ -1,6 +1,6 @@
-package files
+package storage
 
-// Storage — байты файлов в S3-хранилище: локально SeaweedFS в Docker, на сервере — S3 Beget.
+// Байты файлов в S3-хранилище: локально SeaweedFS в Docker, на сервере — S3 Beget.
 // Библиотека minio-go — обычный S3-клиент, с MinIO-сервером она не связана.
 // Код один и тот же, отличаются только адрес и ключи в настройках.
 
@@ -16,15 +16,15 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// Storage — бакет в S3-хранилище.
-type Storage struct {
+// S3 — бакет в S3-хранилище.
+type S3 struct {
 	client *minio.Client
 	bucket string
 }
 
 // Подключается к хранилищу и создаёт бакет, если его ещё нет.
 // Хранилище может стартовать чуть позже приложения, поэтому пробуем до 30 секунд.
-func NewStorage(endpoint, accessKey, secretKey, bucket string, useSSL bool) *Storage {
+func NewS3(endpoint, accessKey, secretKey, bucket string, useSSL bool) *S3 {
 	// подключаемся к хранилищу
 	client, err := minio.New(endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
@@ -38,7 +38,7 @@ func NewStorage(endpoint, accessKey, secretKey, bucket string, useSSL bool) *Sto
 	for attempt := 1; attempt <= 30; attempt++ {
 		err = createBucket(client, bucket)
 		if err == nil {
-			return &Storage{client: client, bucket: bucket}
+			return &S3{client: client, bucket: bucket}
 		}
 		time.Sleep(time.Second)
 	}
@@ -65,7 +65,7 @@ func createBucket(client *minio.Client, bucket string) error {
 
 // Сохраняет байты из reader и возвращает ключ — имя в хранилище.
 // Ключ случайный: имена файлов у разных людей совпадают.
-func (s *Storage) Put(reader io.Reader, size int64, contentType string) (string, error) {
+func (s *S3) Put(reader io.Reader, size int64, contentType string) (string, error) {
 	// генерируем случайный ключ
 	b := make([]byte, 16)
 	_, err := rand.Read(b)
@@ -86,23 +86,11 @@ func (s *Storage) Put(reader io.Reader, size int64, contentType string) (string,
 }
 
 // Открывает файл по ключу для чтения. Закрыть после чтения обязательно.
-func (s *Storage) Get(key string) (io.ReadCloser, error) {
+func (s *S3) Get(key string) (io.ReadCloser, error) {
 	return s.client.GetObject(context.Background(), s.bucket, key, minio.GetObjectOptions{})
 }
 
-// Удаляет файлы по ключам; пустые ключи пропускает.
-func (s *Storage) Delete(keys []string) error {
-	for _, key := range keys {
-		// у сообщения без файла ключ пустой
-		if key == "" {
-			continue
-		}
-
-		err := s.client.RemoveObject(context.Background(), s.bucket, key, minio.RemoveObjectOptions{})
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+// Удаляет объект по ключу. Отсутствующий объект уже считается удалённым.
+func (s *S3) Delete(key string) error {
+	return s.client.RemoveObject(context.Background(), s.bucket, key, minio.RemoveObjectOptions{})
 }

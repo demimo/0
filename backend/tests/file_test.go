@@ -181,3 +181,66 @@ func TestTaskChatFile(t *testing.T) {
 		t.Fatalf("после удаления: код %d, ожидали 404", status)
 	}
 }
+
+// После повторного чтения описания вложений и превью берутся из модуля file.
+func TestFileMetadataInMessagesAndChats(t *testing.T) {
+	_, _, author, me, companyID := taskSetup(t)
+	taskID := createTask(t, author, me, companyID)
+	personal := me.do("POST", "/me/tasks", map[string]string{"title": "Мои файлы"})
+	expect(t, "личная задача", personal, http.StatusCreated)
+	personalID := int64(personal.body["id"].(float64))
+
+	paths := map[string]string{
+		"company":       fmt.Sprintf("/companies/%d/messages", companyID),
+		"company_task":  fmt.Sprintf("/company-tasks/%d/messages", taskID),
+		"personal_task": fmt.Sprintf("/personal-tasks/%d/messages", personalID),
+		"direct":        fmt.Sprintf("/profiles/%d/messages", profileID(author)),
+	}
+	for kind, path := range paths {
+		expect(t, kind, me.sendFile(path, "начало", "первый.txt", "text/plain", []byte("abc")), http.StatusCreated)
+		expect(t, kind, me.do("POST", path, map[string]string{"text": "без файла"}), http.StatusCreated)
+		sent := me.sendFile(path, "", kind+".pdf", "application/pdf", []byte(kind))
+		expect(t, kind, sent, http.StatusCreated)
+
+		messages := me.do("GET", path, nil)
+		expect(t, kind, messages, http.StatusOK)
+		if len(messages.list) != 3 {
+			t.Fatalf("%s: сообщения %v", kind, messages.list)
+		}
+		first := messages.list[0].(map[string]any)
+		plain := messages.list[1].(map[string]any)
+		last := messages.list[2].(map[string]any)
+		if first["file_name"] != "первый.txt" || first["file_type"] != "text/plain" || first["file_size"] != float64(3) {
+			t.Fatalf("%s: первое вложение %v", kind, first)
+		}
+		for _, field := range []string{"file_name", "file_type", "file_size"} {
+			if _, ok := plain[field]; ok {
+				t.Fatalf("%s: поле %s у сообщения без файла", kind, field)
+			}
+		}
+		for _, m := range []map[string]any{sent.body, last} {
+			if m["file_name"] != kind+".pdf" || m["file_type"] != "application/pdf" || m["file_size"] != float64(len(kind)) {
+				t.Fatalf("%s: последнее вложение %v", kind, m)
+			}
+			for _, field := range []string{"file_id", "file_key", "key"} {
+				if _, ok := m[field]; ok {
+					t.Fatalf("%s: внутреннее поле %s в ответе", kind, field)
+				}
+			}
+		}
+	}
+
+	chats := me.do("GET", "/me/chats", nil)
+	expect(t, "переписки", chats, http.StatusOK)
+	for _, item := range chats.list {
+		c := chat(item)
+		kind := c["kind"].(string)
+		if _, ok := paths[kind]; !ok || c["last_file_name"] != kind+".pdf" || c["last_file_id"] != nil {
+			t.Fatalf("последнее вложение в переписке: %v", c)
+		}
+		delete(paths, kind)
+	}
+	if len(paths) > 0 {
+		t.Fatalf("не показаны переписки: %v", paths)
+	}
+}

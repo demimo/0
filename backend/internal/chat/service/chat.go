@@ -36,7 +36,7 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 			last := lasts[0]
 			chat.LastAuthorID = &last.AuthorID
 			chat.LastText = last.Text
-			chat.LastFileName = last.FileName
+			chat.LastFileID = last.FileID
 			chat.LastAt = &last.CreatedAt
 		}
 
@@ -85,7 +85,7 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 			Subtitle:     companyNames[task.CompanyID],
 			LastAuthorID: &last.AuthorID,
 			LastText:     last.Text,
-			LastFileName: last.FileName,
+			LastFileID:   last.FileID,
 			LastAt:       &last.CreatedAt,
 		})
 	}
@@ -123,7 +123,7 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 			Title:        task.Title,
 			LastAuthorID: &last.AuthorID,
 			LastText:     last.Text,
-			LastFileName: last.FileName,
+			LastFileID:   last.FileID,
 			LastAt:       &last.CreatedAt,
 		})
 	}
@@ -163,9 +163,14 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 			Title:        title,
 			LastAuthorID: &last.AuthorID,
 			LastText:     last.Text,
-			LastFileName: last.FileName,
+			LastFileID:   last.FileID,
 			LastAt:       &last.CreatedAt,
 		})
+	}
+
+	// Имена последних вложений всех видимых переписок получаем одним запросом.
+	if err := loadAttachments(s.fileService, chats); err != nil {
+		return nil, err
 	}
 
 	// свежие первыми; пустые чаты — в конце

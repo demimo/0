@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"backend/internal/chat/models"
-	"backend/internal/platform/files"
+	filemodels "backend/internal/file/models"
 )
 
 // Общий чат компании видят и пишут все участники компании.
@@ -20,11 +20,18 @@ func (s *ChatService) ListCompanyMessages(profileID, companyID, afterID, beforeI
 	}
 
 	// получаем сообщения компании
-	return s.companyMessageRepo.List(companyID, afterID, beforeID, limit)
+	messages, err := s.companyMessageRepo.List(companyID, afterID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := loadAttachments(s.fileService, messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 // Отправляет сообщение в общий чат компании. upload — nil, если файла нет.
-func (s *ChatService) SendCompanyMessage(profileID, companyID int64, text string, upload *files.Upload) (*models.CompanyMessage, error) {
+func (s *ChatService) SendCompanyMessage(profileID, companyID int64, text string, upload *filemodels.Upload) (*models.CompanyMessage, error) {
 	// проверяем, что профиль — участник компании
 	_, err := s.companyService.GetMember(profileID, companyID)
 	if err != nil {
@@ -37,16 +44,8 @@ func (s *ChatService) SendCompanyMessage(profileID, companyID int64, text string
 		Text:      text,
 	}
 
-	// есть файл — сохраняем его в хранилище файлов
-	if upload != nil {
-		file, err := s.files.Save(profileID, *upload)
-		if err != nil {
-			return nil, err
-		}
-		message.FileID = &file.ID
-		message.FileName = file.Name
-		message.FileType = file.Type
-		message.FileSize = file.Size
+	if err := s.saveAttachment(profileID, upload, &message.Attachment); err != nil {
+		return nil, err
 	}
 
 	// сохраняем сообщение в бд
@@ -77,11 +76,5 @@ func (s *ChatService) GetCompanyMessageFile(profileID, companyID, messageID int6
 		return "", "", nil, sql.ErrNoRows
 	}
 
-	// открываем файл
-	file, reader, err := s.files.Get(*message.FileID)
-	if err != nil {
-		return "", "", nil, err
-	}
-
-	return file.Name, file.Type, reader, nil
+	return s.openAttachment(*message.FileID)
 }

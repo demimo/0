@@ -5,21 +5,9 @@ import (
 	"io"
 	"strings"
 
-	"backend/internal/platform/files"
+	filemodels "backend/internal/file/models"
 	"backend/internal/user/models"
 )
-
-// Возвращает, сколько байт занимают файлы профиля аккаунта accountID и сколько ему можно.
-func (s *UserService) GetStorage(accountID int64) (used, quota int64, err error) {
-	// получаем профиль аккаунта — файлы записаны на него
-	profile, err := s.profileRepo.GetByAccountID(accountID)
-	if err != nil {
-		return 0, 0, err
-	}
-
-	// считаем занятое место
-	return s.files.Usage(profile.ID)
-}
 
 // Возвращает любой профиль по id: профили публичные.
 func (s *UserService) GetProfile(id int64) (*models.Profile, error) {
@@ -97,7 +85,7 @@ func (s *UserService) UpdateProfile(accountID int64, displayName, bio *string) (
 
 // Ставит аватар профилю аккаунта accountID. Принимается только картинка.
 // Прежнюю картинку удалит фоновая чистка (internal/cleanup).
-func (s *UserService) SetAvatar(accountID int64, upload files.Upload) (*models.Profile, error) {
+func (s *UserService) SetAvatar(accountID int64, upload filemodels.Upload) (*models.Profile, error) {
 	// аватар может быть только картинкой
 	if !strings.HasPrefix(upload.Type, "image/") {
 		return nil, ErrNotImage
@@ -110,7 +98,7 @@ func (s *UserService) SetAvatar(accountID int64, upload files.Upload) (*models.P
 	}
 
 	// сохраняем картинку в хранилище файлов
-	file, err := s.files.Save(profile.ID, upload)
+	file, err := s.fileService.Save(profile.ID, upload)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +146,7 @@ func (s *UserService) GetAvatar(profileID int64) (string, io.ReadCloser, error) 
 	}
 
 	// открываем картинку
-	file, reader, err := s.files.Get(*profile.AvatarFileID)
+	file, reader, err := s.fileService.Open(*profile.AvatarFileID)
 	if err != nil {
 		return "", nil, err
 	}

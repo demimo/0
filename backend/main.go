@@ -23,9 +23,12 @@ import (
 	companymigrations "backend/internal/company/migrations"
 	companyrepository "backend/internal/company/repository"
 	companyservice "backend/internal/company/service"
+	filehandler "backend/internal/file/handler"
+	filemigrations "backend/internal/file/migrations"
+	filerepository "backend/internal/file/repository"
+	fileservice "backend/internal/file/service"
+	"backend/internal/file/storage"
 	"backend/internal/platform"
-	"backend/internal/platform/files"
-	filemigrations "backend/internal/platform/files/migrations"
 	taskhandler "backend/internal/task/handler"
 	taskmigrations "backend/internal/task/migrations"
 	taskrepository "backend/internal/task/repository"
@@ -95,7 +98,7 @@ func main() {
 
 	// хранение файлов: байты в S3 (локально SeaweedFS, на сервере — S3 Beget),
 	// сведения о файлах — в схеме files
-	storage := files.NewStorage(
+	fileStorage := storage.NewS3(
 		env("S3_ENDPOINT"),
 		env("S3_ACCESS_KEY"),
 		env("S3_SECRET_KEY"),
@@ -107,7 +110,9 @@ func main() {
 	if err != nil || quotaMB < 1 {
 		log.Fatalf("неверный STORAGE_QUOTA_MB: %s", env("STORAGE_QUOTA_MB"))
 	}
-	fileStore := files.New(fileDB, storage, int64(quotaMB)<<20)
+	fileRepo := filerepository.NewFileRepo(fileDB)
+	fileService := fileservice.NewFileService(fileRepo, fileStorage, int64(quotaMB)<<20)
+	fileHandler := filehandler.NewFileHandler(fileService)
 
 	// модуль user: репозитории
 	accountRepo := repository.NewAccountRepo(userDB)
@@ -115,7 +120,7 @@ func main() {
 	sessionRepo := repository.NewSessionRepo(userDB)
 
 	// модуль user: сервис и обработчики
-	userService := service.NewUserService(accountRepo, profileRepo, sessionRepo, fileStore)
+	userService := service.NewUserService(accountRepo, profileRepo, sessionRepo, fileService)
 	userHandler := userhandler.NewUserHandler(userService)
 
 	// модуль company: репозитории, сервис и обработчики
@@ -143,7 +148,7 @@ func main() {
 		taskService,
 		companyService,
 		userService,
-		fileStore,
+		fileService,
 	)
 	chatHandler := chathandler.NewChatHandler(chatService)
 
@@ -153,7 +158,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("неверный CLEANUP_INTERVAL: %v", err)
 	}
-	go cleanup.New(sharedDB, storage).Start(cleanupInterval)
+	go cleanup.New(sharedDB, fileService).Start(cleanupInterval)
 
 	// requireAuth пускает к обработчику только вошедшего пользователя, иначе 401
 	requireAuth := userHandler.RequireAuth
@@ -175,7 +180,7 @@ func main() {
 	mux.HandleFunc("PUT /me/password", requireAuth(userHandler.ChangePassword))
 	mux.HandleFunc("POST /me/secret-code", requireAuth(userHandler.RegenerateSecretCode))
 	mux.HandleFunc("GET /me/profile", requireAuth(userHandler.GetMyProfile))
-	mux.HandleFunc("GET /me/storage", requireAuth(userHandler.GetStorage))
+	mux.HandleFunc("GET /me/storage", requireAuth(fileHandler.GetStorage))
 	mux.HandleFunc("GET /profiles/by-code", requireAuth(userHandler.GetProfileBySecretCode))
 	mux.HandleFunc("PUT /me/avatar", requireAuth(userHandler.SetAvatar))
 	mux.HandleFunc("DELETE /me/avatar", requireAuth(userHandler.DeleteAvatar))

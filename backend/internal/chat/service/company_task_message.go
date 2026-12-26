@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"backend/internal/chat/models"
-	"backend/internal/platform/files"
+	filemodels "backend/internal/file/models"
 )
 
 // Сообщения задачи компании видят и пишут все участники её компании (решает сервис задач).
@@ -20,11 +20,18 @@ func (s *ChatService) ListCompanyTaskMessages(profileID, taskID, afterID, before
 	}
 
 	// получаем сообщения задачи
-	return s.companyTaskMessageRepo.List(taskID, afterID, beforeID, limit)
+	messages, err := s.companyTaskMessageRepo.List(taskID, afterID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := loadAttachments(s.fileService, messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 // Отправляет сообщение в задачу компании. upload — nil, если файла нет.
-func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text string, upload *files.Upload) (*models.CompanyTaskMessage, error) {
+func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text string, upload *filemodels.Upload) (*models.CompanyTaskMessage, error) {
 	// проверяем, что профиль видит задачу
 	_, err := s.taskService.GetCompanyTask(profileID, taskID)
 	if err != nil {
@@ -37,16 +44,8 @@ func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text strin
 		Text:     text,
 	}
 
-	// есть файл — сохраняем его в хранилище файлов
-	if upload != nil {
-		file, err := s.files.Save(profileID, *upload)
-		if err != nil {
-			return nil, err
-		}
-		message.FileID = &file.ID
-		message.FileName = file.Name
-		message.FileType = file.Type
-		message.FileSize = file.Size
+	if err := s.saveAttachment(profileID, upload, &message.Attachment); err != nil {
+		return nil, err
 	}
 
 	// сохраняем сообщение в бд
@@ -77,11 +76,5 @@ func (s *ChatService) GetCompanyTaskMessageFile(profileID, taskID, messageID int
 		return "", "", nil, sql.ErrNoRows
 	}
 
-	// открываем файл
-	file, reader, err := s.files.Get(*message.FileID)
-	if err != nil {
-		return "", "", nil, err
-	}
-
-	return file.Name, file.Type, reader, nil
+	return s.openAttachment(*message.FileID)
 }

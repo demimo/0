@@ -48,3 +48,21 @@ func TestDirectMessages(t *testing.T) {
 	expect(t, "себе", anna.do("POST", fmt.Sprintf("/profiles/%d/messages", annaID), map[string]string{"text": "я"}), http.StatusBadRequest)
 	expect(t, "несуществующему", anna.do("POST", "/profiles/999999999/messages", map[string]string{"text": "кто тут"}), http.StatusNotFound)
 }
+
+func TestDirectMessageFileAccess(t *testing.T) {
+	sender, _ := register(t)
+	recipient, _ := register(t)
+	stranger, _ := register(t)
+	path := fmt.Sprintf("/profiles/%d/messages", profileID(recipient))
+	sent := sender.sendFile(path, "", "личное.txt", "text/plain", []byte("личное"))
+	expect(t, "личное вложение", sent, http.StatusCreated)
+
+	url := fmt.Sprintf("/profiles/%d/messages/%d/file", profileID(sender), int64(sent.body["id"].(float64)))
+	status, contentType, data := recipient.download(url)
+	if status != http.StatusOK || contentType != "text/plain" || string(data) != "личное" {
+		t.Fatalf("скачивание получателем: %d %s %q", status, contentType, data)
+	}
+	if status, _, _ := stranger.download(url); status != http.StatusNotFound {
+		t.Fatalf("чужая переписка: код %d, ожидали 404", status)
+	}
+}

@@ -14,16 +14,16 @@ import (
 	"log"
 	"time"
 
-	"backend/internal/platform/files"
+	fileservice "backend/internal/file/service"
 )
 
 type Cleanup struct {
-	db      *sql.DB // подключение без схемы: все таблицы пишутся со схемой
-	storage *files.Storage
+	db          *sql.DB // подключение без схемы: все таблицы пишутся со схемой
+	fileService *fileservice.FileService
 }
 
-func New(db *sql.DB, storage *files.Storage) *Cleanup {
-	return &Cleanup{db: db, storage: storage}
+func New(db *sql.DB, fileService *fileservice.FileService) *Cleanup {
+	return &Cleanup{db: db, fileService: fileService}
 }
 
 // Запускает чистку каждые interval. Работает бесконечно — запускать в горутине.
@@ -130,17 +130,15 @@ func (c *Cleanup) Run(before time.Time) error {
 		return err
 	}
 
-	// файлы, которые не прикреплены ни к одному сообщению и не стоят аватаром:
-	// сообщение удалили или аватар заменили; получаем их ключи в хранилище
+	// Ищем файлы без ссылок. За удаление самих файлов отвечает модуль file.
 	rows, err := c.db.Query(
-		`DELETE FROM files.files f
+		`SELECT f.id FROM files.files f
 		 WHERE f.created_at < $1
 		   AND NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.avatar_file_id = f.id)
 		   AND NOT EXISTS (SELECT 1 FROM chats.company_messages m WHERE m.file_id = f.id)
 		   AND NOT EXISTS (SELECT 1 FROM chats.direct_messages m WHERE m.file_id = f.id)
 		   AND NOT EXISTS (SELECT 1 FROM chats.company_task_messages m WHERE m.file_id = f.id)
-		   AND NOT EXISTS (SELECT 1 FROM chats.personal_task_messages m WHERE m.file_id = f.id)
-		 RETURNING f.key`,
+		   AND NOT EXISTS (SELECT 1 FROM chats.personal_task_messages m WHERE m.file_id = f.id)`,
 		before,
 	)
 	if err != nil {
@@ -148,21 +146,19 @@ func (c *Cleanup) Run(before time.Time) error {
 	}
 	defer rows.Close()
 
-	// собираем ключи
-	keys := []string{}
+	var ids []int64
 	for rows.Next() {
-		var key string
-		err := rows.Scan(&key)
+		var id int64
+		err := rows.Scan(&id)
 		if err != nil {
 			return err
 		}
-		keys = append(keys, key)
+		ids = append(ids, id)
 	}
 	err = rows.Err()
 	if err != nil {
 		return err
 	}
 
-	// удаляем байты этих файлов из хранилища
-	return c.storage.Delete(keys)
+	return c.fileService.Delete(ids)
 }

@@ -8,8 +8,9 @@ import (
 	"strings"
 
 	"backend/internal/chat/service"
+	filehandler "backend/internal/file/handler"
+	filemodels "backend/internal/file/models"
 	"backend/internal/platform"
-	"backend/internal/platform/files"
 )
 
 // ChatHandler — все HTTP-обработчики модуля chat.
@@ -58,7 +59,7 @@ func readListParams(w http.ResponseWriter, r *http.Request) (afterID, beforeID i
 // Читает текст и файл сообщения: из JSON или из формы с файлом.
 // Файла нет — file равен nil. Пустое сообщение без файла — 400.
 // Возвращает false, если ответ с ошибкой уже отправлен.
-func readMessage(w http.ResponseWriter, r *http.Request) (string, *files.Upload, bool) {
+func readMessage(w http.ResponseWriter, r *http.Request) (string, *filemodels.Upload, bool) {
 	// пришёл JSON — только текст
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		var req struct {
@@ -80,35 +81,15 @@ func readMessage(w http.ResponseWriter, r *http.Request) (string, *files.Upload,
 		return text, nil, true
 	}
 
-	// пришла форма: большие файлы Go сам сохраняет во временную папку, а не держит в памяти
-	err := r.ParseMultipartForm(32 << 20)
+	file, err := filehandler.ReadUpload(r)
 	if err != nil {
-		platform.BadRequest(w, "неверная форма")
+		platform.WriteError(w, err)
 		return "", nil, false
 	}
 	text := strings.TrimSpace(r.FormValue("text"))
-
-	// файла в форме нет — это сообщение только с текстом
-	part, header, err := r.FormFile("file")
-	if err != nil {
-		if text == "" {
-			platform.BadRequest(w, "сообщение не может быть пустым")
-			return "", nil, false
-		}
-		return text, nil, true
-	}
-
-	// тип файла: что прислал браузер, иначе «просто байты»
-	contentType := header.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
-	file := &files.Upload{
-		Reader: part,
-		Name:   header.Filename,
-		Type:   contentType,
-		Size:   header.Size,
+	if file == nil && text == "" {
+		platform.BadRequest(w, "сообщение не может быть пустым")
+		return "", nil, false
 	}
 
 	return text, file, true

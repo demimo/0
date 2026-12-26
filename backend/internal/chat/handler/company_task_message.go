@@ -50,6 +50,7 @@ func (h *ChatHandler) SendCompanyTaskMessage(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	defer file.Close()
 
 	// узнаём, кто отправил запрос
 	profileID := platform.CurrentProfileID(r)

@@ -17,10 +17,10 @@ func NewCompanyMessageRepo(db *sql.DB) *CompanyMessageRepo {
 func (r *CompanyMessageRepo) Create(m *models.CompanyMessage) error {
 	// вставляем сообщение, получаем id и время отправки
 	return r.db.QueryRow(
-		`INSERT INTO company_messages (company_id, author_id, text, file_id, file_name, file_type, file_size)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO company_messages (company_id, author_id, text, file_id)
+		 VALUES ($1, $2, $3, $4)
 		 RETURNING id, created_at`,
-		m.CompanyID, m.AuthorID, m.Text, m.FileID, m.FileName, m.FileType, m.FileSize,
+		m.CompanyID, m.AuthorID, m.Text, m.FileID,
 	).Scan(&m.ID, &m.CreatedAt)
 }
 
@@ -28,9 +28,9 @@ func (r *CompanyMessageRepo) GetByID(id int64) (*models.CompanyMessage, error) {
 	// ищем сообщение по id и раскладываем колонки по полям
 	var m models.CompanyMessage
 	err := r.db.QueryRow(
-		`SELECT id, company_id, author_id, text, file_id, file_name, file_type, file_size, created_at
+		`SELECT id, company_id, author_id, text, file_id, created_at
 		 FROM company_messages WHERE id = $1`, id,
-	).Scan(&m.ID, &m.CompanyID, &m.AuthorID, &m.Text, &m.FileID, &m.FileName, &m.FileType, &m.FileSize, &m.CreatedAt)
+	).Scan(&m.ID, &m.CompanyID, &m.AuthorID, &m.Text, &m.FileID, &m.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (r *CompanyMessageRepo) List(companyID, afterID, beforeID int64, limit int)
 	// снаружи переворачиваем по порядку отправки
 	rows, err := r.db.Query(
 		`SELECT * FROM (
-		   SELECT id, company_id, author_id, text, file_id, file_name, file_type, file_size, created_at
+		   SELECT id, company_id, author_id, text, file_id, created_at
 		   FROM company_messages
 		   WHERE company_id = $1 AND id > $2 AND ($3::bigint = 0 OR id < $3)
 		   ORDER BY CASE WHEN $2 > 0 THEN id ELSE -id END LIMIT $4
@@ -61,7 +61,7 @@ func (r *CompanyMessageRepo) List(companyID, afterID, beforeID int64, limit int)
 	list := []*models.CompanyMessage{}
 	for rows.Next() {
 		var m models.CompanyMessage
-		err := rows.Scan(&m.ID, &m.CompanyID, &m.AuthorID, &m.Text, &m.FileID, &m.FileName, &m.FileType, &m.FileSize, &m.CreatedAt)
+		err := rows.Scan(&m.ID, &m.CompanyID, &m.AuthorID, &m.Text, &m.FileID, &m.CreatedAt)
 		if err != nil {
 			return nil, err
 		}

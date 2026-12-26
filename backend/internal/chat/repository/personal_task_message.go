@@ -17,10 +17,10 @@ func NewPersonalTaskMessageRepo(db *sql.DB) *PersonalTaskMessageRepo {
 func (r *PersonalTaskMessageRepo) Create(m *models.PersonalTaskMessage) error {
 	// вставляем сообщение, получаем id и время отправки
 	return r.db.QueryRow(
-		`INSERT INTO personal_task_messages (task_id, author_id, text, file_id, file_name, file_type, file_size)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO personal_task_messages (task_id, author_id, text, file_id)
+		 VALUES ($1, $2, $3, $4)
 		 RETURNING id, created_at`,
-		m.TaskID, m.AuthorID, m.Text, m.FileID, m.FileName, m.FileType, m.FileSize,
+		m.TaskID, m.AuthorID, m.Text, m.FileID,
 	).Scan(&m.ID, &m.CreatedAt)
 }
 
@@ -28,9 +28,9 @@ func (r *PersonalTaskMessageRepo) GetByID(id int64) (*models.PersonalTaskMessage
 	// ищем сообщение по id и раскладываем колонки по полям
 	var m models.PersonalTaskMessage
 	err := r.db.QueryRow(
-		`SELECT id, task_id, author_id, text, file_id, file_name, file_type, file_size, created_at
+		`SELECT id, task_id, author_id, text, file_id, created_at
 		 FROM personal_task_messages WHERE id = $1`, id,
-	).Scan(&m.ID, &m.TaskID, &m.AuthorID, &m.Text, &m.FileID, &m.FileName, &m.FileType, &m.FileSize, &m.CreatedAt)
+	).Scan(&m.ID, &m.TaskID, &m.AuthorID, &m.Text, &m.FileID, &m.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (r *PersonalTaskMessageRepo) List(taskID, afterID, beforeID int64, limit in
 	// снаружи переворачиваем по порядку отправки
 	rows, err := r.db.Query(
 		`SELECT * FROM (
-		   SELECT id, task_id, author_id, text, file_id, file_name, file_type, file_size, created_at
+		   SELECT id, task_id, author_id, text, file_id, created_at
 		   FROM personal_task_messages
 		   WHERE task_id = $1 AND id > $2 AND ($3::bigint = 0 OR id < $3)
 		   ORDER BY CASE WHEN $2 > 0 THEN id ELSE -id END LIMIT $4
@@ -61,7 +61,7 @@ func (r *PersonalTaskMessageRepo) List(taskID, afterID, beforeID int64, limit in
 	list := []*models.PersonalTaskMessage{}
 	for rows.Next() {
 		var m models.PersonalTaskMessage
-		err := rows.Scan(&m.ID, &m.TaskID, &m.AuthorID, &m.Text, &m.FileID, &m.FileName, &m.FileType, &m.FileSize, &m.CreatedAt)
+		err := rows.Scan(&m.ID, &m.TaskID, &m.AuthorID, &m.Text, &m.FileID, &m.CreatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -76,7 +76,7 @@ func (r *PersonalTaskMessageRepo) List(taskID, afterID, beforeID int64, limit in
 func (r *PersonalTaskMessageRepo) ListLast(authorID int64) ([]*models.PersonalTaskMessage, error) {
 	// DISTINCT ON оставляет по одной строке на задачу — самую новую
 	rows, err := r.db.Query(
-		`SELECT DISTINCT ON (task_id) id, task_id, author_id, text, file_id, file_name, file_type, file_size, created_at
+		`SELECT DISTINCT ON (task_id) id, task_id, author_id, text, file_id, created_at
 		 FROM personal_task_messages
 		 WHERE author_id = $1
 		 ORDER BY task_id, id DESC`, authorID,
@@ -90,7 +90,7 @@ func (r *PersonalTaskMessageRepo) ListLast(authorID int64) ([]*models.PersonalTa
 	list := []*models.PersonalTaskMessage{}
 	for rows.Next() {
 		var m models.PersonalTaskMessage
-		err := rows.Scan(&m.ID, &m.TaskID, &m.AuthorID, &m.Text, &m.FileID, &m.FileName, &m.FileType, &m.FileSize, &m.CreatedAt)
+		err := rows.Scan(&m.ID, &m.TaskID, &m.AuthorID, &m.Text, &m.FileID, &m.CreatedAt)
 		if err != nil {
 			return nil, err
 		}

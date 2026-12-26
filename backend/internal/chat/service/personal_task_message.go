@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"backend/internal/chat/models"
-	"backend/internal/platform/files"
+	filemodels "backend/internal/file/models"
 )
 
 // Сообщения личной задачи видит и пишет только автор задачи (решает сервис задач).
@@ -20,11 +20,18 @@ func (s *ChatService) ListPersonalTaskMessages(profileID, taskID, afterID, befor
 	}
 
 	// получаем сообщения задачи
-	return s.personalTaskMessageRepo.List(taskID, afterID, beforeID, limit)
+	messages, err := s.personalTaskMessageRepo.List(taskID, afterID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := loadAttachments(s.fileService, messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 // Отправляет сообщение в личную задачу. upload — nil, если файла нет.
-func (s *ChatService) SendPersonalTaskMessage(profileID, taskID int64, text string, upload *files.Upload) (*models.PersonalTaskMessage, error) {
+func (s *ChatService) SendPersonalTaskMessage(profileID, taskID int64, text string, upload *filemodels.Upload) (*models.PersonalTaskMessage, error) {
 	// проверяем, что задача своя
 	_, err := s.taskService.GetPersonalTask(profileID, taskID)
 	if err != nil {
@@ -37,16 +44,8 @@ func (s *ChatService) SendPersonalTaskMessage(profileID, taskID int64, text stri
 		Text:     text,
 	}
 
-	// есть файл — сохраняем его в хранилище файлов
-	if upload != nil {
-		file, err := s.files.Save(profileID, *upload)
-		if err != nil {
-			return nil, err
-		}
-		message.FileID = &file.ID
-		message.FileName = file.Name
-		message.FileType = file.Type
-		message.FileSize = file.Size
+	if err := s.saveAttachment(profileID, upload, &message.Attachment); err != nil {
+		return nil, err
 	}
 
 	// сохраняем сообщение в бд
@@ -77,11 +76,5 @@ func (s *ChatService) GetPersonalTaskMessageFile(profileID, taskID, messageID in
 		return "", "", nil, sql.ErrNoRows
 	}
 
-	// открываем файл
-	file, reader, err := s.files.Get(*message.FileID)
-	if err != nil {
-		return "", "", nil, err
-	}
-
-	return file.Name, file.Type, reader, nil
+	return s.openAttachment(*message.FileID)
 }
