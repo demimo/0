@@ -11,8 +11,8 @@ import (
 // Сообщения личной задачи видит и пишет только автор задачи (решает сервис задач).
 
 // Возвращает сообщения личной задачи по порядку отправки, не больше limit:
-// новые после afterID, иначе последние до beforeID; q — только с этим текстом.
-func (s *ChatService) ListPersonalTaskMessages(profileID, taskID, afterID, beforeID int64, q string, limit int) ([]*models.PersonalTaskMessage, error) {
+// новые после afterID, иначе последние до beforeID.
+func (s *ChatService) ListPersonalTaskMessages(profileID, taskID, afterID, beforeID int64, limit int) ([]*models.PersonalTaskMessage, error) {
 	// проверяем, что задача своя
 	_, err := s.taskService.GetPersonalTask(profileID, taskID)
 	if err != nil {
@@ -20,7 +20,7 @@ func (s *ChatService) ListPersonalTaskMessages(profileID, taskID, afterID, befor
 	}
 
 	// получаем сообщения задачи
-	return s.personalTaskMessageRepo.List(taskID, afterID, beforeID, q, limit)
+	return s.personalTaskMessageRepo.List(taskID, afterID, beforeID, limit)
 }
 
 // Отправляет сообщение в личную задачу. upload — nil, если файла нет.

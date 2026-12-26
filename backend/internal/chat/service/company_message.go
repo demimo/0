@@ -11,8 +11,8 @@ import (
 // Общий чат компании видят и пишут все участники компании.
 
 // Возвращает сообщения общего чата компании по порядку отправки, не больше limit:
-// новые после afterID, иначе последние до beforeID; q — только с этим текстом.
-func (s *ChatService) ListCompanyMessages(profileID, companyID, afterID, beforeID int64, q string, limit int) ([]*models.CompanyMessage, error) {
+// новые после afterID, иначе последние до beforeID.
+func (s *ChatService) ListCompanyMessages(profileID, companyID, afterID, beforeID int64, limit int) ([]*models.CompanyMessage, error) {
 	// проверяем, что профиль — участник компании
 	_, err := s.companyService.GetMember(profileID, companyID)
 	if err != nil {
@@ -20,7 +20,7 @@ func (s *ChatService) ListCompanyMessages(profileID, companyID, afterID, beforeI
 	}
 
 	// получаем сообщения компании
-	return s.companyMessageRepo.List(companyID, afterID, beforeID, q, limit)
+	return s.companyMessageRepo.List(companyID, afterID, beforeID, limit)
 }
 
 // Отправляет сообщение в общий чат компании. upload — nil, если файла нет.

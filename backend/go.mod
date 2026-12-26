@@ -6,6 +6,7 @@ require (
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/pressly/goose/v3 v3.24.3
+	github.com/rs/cors v1.11.1
 	golang.org/x/crypto v0.57.0
 )
 

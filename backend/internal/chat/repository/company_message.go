@@ -40,18 +40,17 @@ func (r *CompanyMessageRepo) GetByID(id int64) (*models.CompanyMessage, error) {
 
 // Сообщения компании по порядку отправки, не больше limit:
 //   - afterID > 0 — первые после afterID (новые);
-//   - иначе — последние до beforeID (0 — самые последние);
-//   - q не пустой — только сообщения с этим текстом.
-func (r *CompanyMessageRepo) List(companyID, afterID, beforeID int64, q string, limit int) ([]*models.CompanyMessage, error) {
+//   - иначе — последние до beforeID (0 — самые последние).
+func (r *CompanyMessageRepo) List(companyID, afterID, beforeID int64, limit int) ([]*models.CompanyMessage, error) {
 	// с afterID берём первые limit после него, иначе — последние limit;
 	// снаружи переворачиваем по порядку отправки
 	rows, err := r.db.Query(
 		`SELECT * FROM (
 		   SELECT id, company_id, author_id, text, file_id, file_name, file_type, file_size, created_at
 		   FROM company_messages
-		   WHERE company_id = $1 AND id > $2 AND ($3::bigint = 0 OR id < $3) AND ($4 = '' OR text ILIKE $4)
-		   ORDER BY CASE WHEN $2 > 0 THEN id ELSE -id END LIMIT $5
-		 ) m ORDER BY id`, companyID, afterID, beforeID, containsPattern(q), limit,
+		   WHERE company_id = $1 AND id > $2 AND ($3::bigint = 0 OR id < $3)
+		   ORDER BY CASE WHEN $2 > 0 THEN id ELSE -id END LIMIT $4
+		 ) m ORDER BY id`, companyID, afterID, beforeID, limit,
 	)
 	if err != nil {
 		return nil, err

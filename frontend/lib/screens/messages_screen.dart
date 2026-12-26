@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../dates.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
 import 'company_screen.dart';
@@ -221,19 +222,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     return '$where · $author: $text';
   }
 
-  // "2026-10-20T06:33:40Z" → "06:33" сегодня, иначе "20.10"
-  String _time(String? iso) {
-    if (iso == null) return '';
-    final d = DateTime.parse(iso).toLocal();
-    final now = DateTime.now();
-    String two(int n) => n.toString().padLeft(2, '0');
-
-    final today =
-        d.year == now.year && d.month == now.month && d.day == now.day;
-    if (today) return '${two(d.hour)}:${two(d.minute)}';
-    return '${two(d.day)}.${two(d.month)}';
-  }
-
   @override
   Widget build(BuildContext context) {
     // ещё загружаем
@@ -398,7 +386,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: Text(_time(c['last_at'])),
+            trailing: Text(formatMessageTime(c['last_at'], inChatList: true)),
             onTap: () => setState(() => _open = c),
           ),
       ],

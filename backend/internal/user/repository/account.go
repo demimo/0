@@ -14,14 +14,33 @@ func NewAccountRepo(db *sql.DB) *AccountRepo {
 	return &AccountRepo{db: db}
 }
 
-func (r *AccountRepo) Create(a *models.Account) error {
-	// вставляем аккаунт, получаем id и дату создания
-	return mapErr(r.db.QueryRow(
+// Register сохраняет аккаунт, профиль и первую сессию одной транзакцией.
+func (r *AccountRepo) Register(a *models.Account, p *models.Profile, s *models.Session) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	err = tx.QueryRow(
 		`INSERT INTO accounts (login, password_hash, secret_code)
 		 VALUES ($1, $2, $3)
 		 RETURNING id, created_at`,
 		a.Login, a.PasswordHash, a.SecretCode,
-	).Scan(&a.ID, &a.CreatedAt))
+	).Scan(&a.ID, &a.CreatedAt)
+	if err != nil {
+		return mapErr(err)
+	}
+
+	p.AccountID = a.ID
+	if err := insertProfile(tx, p); err != nil {
+		return err
+	}
+	s.AccountID, s.ProfileID = a.ID, p.ID
+	if err := insertSession(tx, s); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *AccountRepo) GetByID(id int64) (*models.Account, error) {

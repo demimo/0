@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../dates.dart';
 import '../widgets/avatar.dart';
 
 // HomeScreen — личный кабинет: профиль, аккаунт, сессии.
@@ -268,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
-                          'Вход: ${_date(s['created_at'])} · ${s['ip']}',
+                          'Вход: ${formatDateTime(s['created_at'])} · ${s['ip']}',
                         ),
                         trailing: s['current'] == true
                             ? const Chip(label: Text('Это устройство'))
@@ -328,12 +329,5 @@ class _HomeScreenState extends State<HomeScreen> {
     if (bytes < 1 << 20) return '${(bytes / 1024).round()} КБ';
     if (bytes < 1 << 30) return '${(bytes / (1 << 20)).toStringAsFixed(1)} МБ';
     return '${(bytes / (1 << 30)).toStringAsFixed(1)} ГБ';
-  }
-
-  // "2026-10-10T06:33:40Z" → "10.10.2026 06:33"
-  String _date(String iso) {
-    final d = DateTime.parse(iso).toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
 }

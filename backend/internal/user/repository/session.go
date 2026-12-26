@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 
+	"backend/internal/platform"
 	"backend/internal/user/models"
 )
 
@@ -15,8 +16,12 @@ func NewSessionRepo(db *sql.DB) *SessionRepo {
 }
 
 func (r *SessionRepo) Create(s *models.Session) error {
+	return insertSession(r.db, s)
+}
+
+func insertSession(db platform.RowQuerier, s *models.Session) error {
 	// вставляем сессию, получаем id и дату создания
-	return r.db.QueryRow(
+	return db.QueryRow(
 		`INSERT INTO sessions (token, account_id, profile_id, user_agent, ip, expires_at)
 		 VALUES ($1, $2, $3, $4, $5, $6)
 		 RETURNING id, created_at`,

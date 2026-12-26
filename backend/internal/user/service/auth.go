@@ -24,34 +24,20 @@ func (s *UserService) Register(login, password, displayName, userAgent, ip strin
 		return nil, nil, nil, err
 	}
 
-	// сохраняем аккаунт в бд
+	sess, err := newSession(userAgent, ip)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	account := &models.Account{
 		Login:        normalizeLogin(login),
 		PasswordHash: hash,
 		SecretCode:   code,
 	}
-	err = s.accountRepo.Create(account)
+	profile := &models.Profile{DisplayName: displayName}
+	err = s.accountRepo.Register(account, profile, sess)
 	if errors.Is(err, repository.ErrDuplicate) {
 		return nil, nil, nil, ErrLoginTaken
 	}
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
-	// сохраняем профиль в бд
-	profile := &models.Profile{
-		AccountID:   account.ID,
-		DisplayName: displayName,
-	}
-	err = s.profileRepo.Create(profile)
-	if err != nil {
-		// профиль не создался — удаляем аккаунт, чтобы не остался без профиля
-		s.accountRepo.Delete(account.ID)
-		return nil, nil, nil, err
-	}
-
-	// открываем сессию
-	sess, err := s.newSession(account.ID, profile.ID, userAgent, ip)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -101,8 +87,12 @@ func (s *UserService) Login(login, password, userAgent, ip string) (*models.Acco
 	}
 
 	// открываем сессию
-	sess, err := s.newSession(account.ID, profile.ID, userAgent, ip)
+	sess, err := newSession(userAgent, ip)
 	if err != nil {
+		return nil, nil, nil, err
+	}
+	sess.AccountID, sess.ProfileID = account.ID, profile.ID
+	if err := s.sessionRepo.Create(sess); err != nil {
 		return nil, nil, nil, err
 	}
 
@@ -182,28 +172,18 @@ func (s *UserService) EndSession(accountID, id int64) error {
 	return s.sessionRepo.Delete(id)
 }
 
-// Создаёт сессию аккаунта на 30 дней со случайным токеном.
-// id профиля запоминаем в сессии, чтобы не искать его на каждом запросе.
-func (s *UserService) newSession(accountID, profileID int64, userAgent, ip string) (*models.Session, error) {
+// Готовит сессию на 30 дней. ID аккаунта и профиля заполняются при сохранении.
+func newSession(userAgent, ip string) (*models.Session, error) {
 	// генерируем токен
 	token, err := random.Token(32)
 	if err != nil {
 		return nil, err
 	}
 
-	// сохраняем сессию в бд
-	sess := &models.Session{
+	return &models.Session{
 		Token:     token,
-		AccountID: accountID,
-		ProfileID: profileID,
 		UserAgent: userAgent,
 		IP:        ip,
 		ExpiresAt: time.Now().AddDate(0, 0, 30),
-	}
-	err = s.sessionRepo.Create(sess)
-	if err != nil {
-		return nil, err
-	}
-
-	return sess, nil
+	}, nil
 }

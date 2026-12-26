@@ -14,9 +14,9 @@ func NewProfileRepo(db *sql.DB) *ProfileRepo {
 	return &ProfileRepo{db: db}
 }
 
-func (r *ProfileRepo) Create(p *models.Profile) error {
+func insertProfile(tx *sql.Tx, p *models.Profile) error {
 	// вставляем профиль, получаем id и дату создания
-	return r.db.QueryRow(
+	return tx.QueryRow(
 		`INSERT INTO profiles (account_id, display_name, avatar_file_id, bio)
 		 VALUES ($1, $2, $3, $4)
 		 RETURNING id, created_at`,

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
 import '../api.dart';
+import '../file_type.dart';
 
 // MessageFile — файл в сообщении: картинка показывается сразу и открывается
 // на весь экран по нажатию, видео и остальные файлы — карточкой с кнопкой «Скачать».
@@ -58,7 +59,7 @@ class _MessageFileState extends State<MessageFile> {
   // Список строит только видимые сообщения: при прокрутке назад этот виджет
   // создаётся заново, поэтому скачанное храним в _loaded и не качаем повторно
   void _loadImage() {
-    if (_type.startsWith('image/')) {
+    if (canPreviewImage(_type)) {
       final key = '${widget.path}/${widget.message['id']}';
       _image = _loaded.putIfAbsent(
         key,

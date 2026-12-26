@@ -7,7 +7,7 @@ import (
 )
 
 // GET /personal-tasks/{id}/messages: сообщения личной задачи по порядку отправки.
-// Параметры after_id, before_id, q, limit — см. readListParams.
+// Параметры after_id, before_id, limit — см. readListParams.
 func (h *ChatHandler) ListPersonalTaskMessages(w http.ResponseWriter, r *http.Request) {
 	// получаем id задачи из пути
 	taskID, err := platform.PathID(r, "id")
@@ -17,7 +17,7 @@ func (h *ChatHandler) ListPersonalTaskMessages(w http.ResponseWriter, r *http.Re
 	}
 
 	// читаем, какие сообщения отдать
-	afterID, beforeID, q, limit, ok := readListParams(w, r)
+	afterID, beforeID, limit, ok := readListParams(w, r)
 	if !ok {
 		return
 	}
@@ -26,7 +26,7 @@ func (h *ChatHandler) ListPersonalTaskMessages(w http.ResponseWriter, r *http.Re
 	profileID := platform.CurrentProfileID(r)
 
 	// вызываем сервис
-	list, err := h.chatService.ListPersonalTaskMessages(profileID, taskID, afterID, beforeID, q, limit)
+	list, err := h.chatService.ListPersonalTaskMessages(profileID, taskID, afterID, beforeID, limit)
 	if err != nil {
 		platform.WriteError(w, err)
 		return

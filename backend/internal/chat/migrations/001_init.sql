@@ -73,11 +73,3 @@ CREATE TABLE direct_messages (
 
 CREATE INDEX direct_messages_author_idx ON direct_messages (author_id, recipient_id, id);
 CREATE INDEX direct_messages_recipient_idx ON direct_messages (recipient_id, author_id, id);
-
--- поиск по тексту сообщений: ILIKE '%слово%' по триграммам — находит и часть слова,
--- а индекс не даёт перебирать все сообщения подряд
-CREATE EXTENSION pg_trgm;
-CREATE INDEX company_task_messages_text_idx ON company_task_messages USING gin (text gin_trgm_ops);
-CREATE INDEX personal_task_messages_text_idx ON personal_task_messages USING gin (text gin_trgm_ops);
-CREATE INDEX company_messages_text_idx ON company_messages USING gin (text gin_trgm_ops);
-CREATE INDEX direct_messages_text_idx ON direct_messages USING gin (text gin_trgm_ops);

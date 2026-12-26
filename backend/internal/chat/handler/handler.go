@@ -30,31 +30,29 @@ func NewChatHandler(chatService *service.ChatService) *ChatHandler {
 // Читает параметры списка сообщений из запроса:
 //   - ?after_id=ID — только новые после ID (так экран догружает пришедшие);
 //   - ?before_id=ID — последние до ID (так подгружаются старые); без обоих — самые последние;
-//   - ?q=текст — только сообщения с этим текстом;
 //   - ?limit=N — сколько отдать, не больше PAGE_SIZE.
 //
 // Возвращает false, если ответ с ошибкой уже отправлен.
-func readListParams(w http.ResponseWriter, r *http.Request) (afterID, beforeID int64, q string, limit int, ok bool) {
+func readListParams(w http.ResponseWriter, r *http.Request) (afterID, beforeID int64, limit int, ok bool) {
 	afterID, err := platform.QueryID(r, "after_id")
 	if err != nil {
 		platform.BadRequest(w, "неверный after_id")
-		return 0, 0, "", 0, false
+		return 0, 0, 0, false
 	}
 
 	beforeID, err = platform.QueryID(r, "before_id")
 	if err != nil {
 		platform.BadRequest(w, "неверный before_id")
-		return 0, 0, "", 0, false
+		return 0, 0, 0, false
 	}
 
 	limit, err = platform.Limit(r)
 	if err != nil {
 		platform.BadRequest(w, "неверный limit")
-		return 0, 0, "", 0, false
+		return 0, 0, 0, false
 	}
 
-	q = strings.TrimSpace(r.URL.Query().Get("q"))
-	return afterID, beforeID, q, limit, true
+	return afterID, beforeID, limit, true
 }
 
 // Читает текст и файл сообщения: из JSON или из формы с файлом.

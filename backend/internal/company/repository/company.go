@@ -14,14 +14,29 @@ func NewCompanyRepo(db *sql.DB) *CompanyRepo {
 	return &CompanyRepo{db: db}
 }
 
-func (r *CompanyRepo) Create(c *models.Company) error {
-	// вставляем компанию, получаем id и дату создания
-	return r.db.QueryRow(
+// CreateWithOwner сохраняет компанию и её первого участника одной транзакцией.
+func (r *CompanyRepo) CreateWithOwner(c *models.Company, profileID int64) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	err = tx.QueryRow(
 		`INSERT INTO companies (name, join_code)
 		 VALUES ($1, $2)
 		 RETURNING id, created_at`,
 		c.Name, c.JoinCode,
 	).Scan(&c.ID, &c.CreatedAt)
+	if err != nil {
+		return err
+	}
+
+	owner := &models.Member{CompanyID: c.ID, ProfileID: profileID, Role: "owner"}
+	if err := insertMember(tx, owner); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *CompanyRepo) GetByID(id int64) (*models.Company, error) {

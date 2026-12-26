@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../widgets/avatar.dart';
+import '../widgets/new_task_dialog.dart';
 import 'task_screen.dart';
 
 // TasksScreen — задачи. Сверху выбирается, чьи задачи смотреть: личные или одной из компаний.
@@ -135,89 +136,31 @@ class _TasksScreenState extends State<TasksScreen> {
     await _select(_selected);
   }
 
-  // диалог новой задачи; у личной ответственного не выбирают — это сам автор
   Future<void> _newTask() async {
-    final title = TextEditingController();
-    final description = TextEditingController();
-    int? responsibleId;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(_personal ? 'Новая личная задача' : 'Новая задача'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: title,
-                  decoration: const InputDecoration(labelText: 'Название'),
-                ),
-                TextField(
-                  controller: description,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Описание'),
-                ),
-                if (!_personal) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    initialValue: responsibleId,
-                    decoration: const InputDecoration(
-                      labelText: 'Ответственный',
-                    ),
-                    items: [
-                      for (final m in _members)
-                        DropdownMenuItem(
-                          value: m['profile_id'] as int,
-                          child: Text(_name(m['profile_id'])),
-                        ),
-                    ],
-                    onChanged: (v) => setDialogState(() => responsibleId = v),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Создать'),
-            ),
-          ],
-        ),
-      ),
+    final selected = _selected;
+    final draft = await showNewTaskDialog(
+      context,
+      members: _personal
+          ? null
+          : {
+              for (final m in _members)
+                m['profile_id'] as int: _name(m['profile_id']),
+            },
     );
-    if (ok != true) return;
+    if (draft == null || !mounted) return;
 
     await _run(() async {
-      // личная задача
-      if (_personal) {
-        await widget.api.createPersonalTask(
-          title.text.trim(),
-          description.text,
+      if (selected == 0) {
+        await widget.api.createPersonalTask(draft.title, draft.description);
+      } else {
+        await widget.api.createTask(
+          selected,
+          draft.title,
+          draft.description,
+          draft.responsibleId!,
         );
-        await _select(0);
-        return;
       }
-
-      // задача компании: ответственный обязателен
-      if (responsibleId == null) {
-        _toast('выберите ответственного');
-        return;
-      }
-      await widget.api.createTask(
-        _selected,
-        title.text.trim(),
-        description.text,
-        responsibleId!,
-      );
-      await _select(_selected);
+      if (mounted && _selected == selected) await _select(selected);
     });
   }
 

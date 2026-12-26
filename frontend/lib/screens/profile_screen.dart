@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../dates.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
 
@@ -63,13 +64,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // "2026-10-20T06:33:40Z" → "20.10.2026"
-  String _date(String iso) {
-    final d = DateTime.parse(iso).toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}.${two(d.month)}.${d.year}';
-  }
-
   @override
   Widget build(BuildContext context) {
     // ошибка
@@ -106,7 +100,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Text(name, style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 4),
                   Text(
-                    'С нами с ${_date(_profile!['created_at'])}',
+                    'С нами с ${formatDate(_profile!['created_at'])}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   // написать можно любому, кроме себя

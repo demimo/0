@@ -40,9 +40,8 @@ func (r *DirectMessageRepo) GetByID(id int64) (*models.DirectMessage, error) {
 
 // Сообщения переписки профилей a и b по порядку отправки, не больше limit:
 //   - afterID > 0 — первые после afterID (новые);
-//   - иначе — последние до beforeID (0 — самые последние);
-//   - q не пустой — только сообщения с этим текстом.
-func (r *DirectMessageRepo) List(a, b, afterID, beforeID int64, q string, limit int) ([]*models.DirectMessage, error) {
+//   - иначе — последние до beforeID (0 — самые последние).
+func (r *DirectMessageRepo) List(a, b, afterID, beforeID int64, limit int) ([]*models.DirectMessage, error) {
 	// с afterID берём первые limit после него, иначе — последние limit;
 	// снаружи переворачиваем по порядку отправки
 	rows, err := r.db.Query(
@@ -50,9 +49,9 @@ func (r *DirectMessageRepo) List(a, b, afterID, beforeID int64, q string, limit 
 		   SELECT id, author_id, recipient_id, text, file_id, file_name, file_type, file_size, created_at
 		   FROM direct_messages
 		   WHERE ((author_id = $1 AND recipient_id = $2) OR (author_id = $2 AND recipient_id = $1))
-		     AND id > $3 AND ($4::bigint = 0 OR id < $4) AND ($5 = '' OR text ILIKE $5)
-		   ORDER BY CASE WHEN $3 > 0 THEN id ELSE -id END LIMIT $6
-		 ) m ORDER BY id`, a, b, afterID, beforeID, containsPattern(q), limit,
+		     AND id > $3 AND ($4::bigint = 0 OR id < $4)
+		   ORDER BY CASE WHEN $3 > 0 THEN id ELSE -id END LIMIT $5
+		 ) m ORDER BY id`, a, b, afterID, beforeID, limit,
 	)
 	if err != nil {
 		return nil, err

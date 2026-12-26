@@ -167,6 +167,11 @@ func TestCompanyTransferOwnership(t *testing.T) {
 	// владелец не может выйти, пока владеет
 	expect(t, "владелец выходит", owner.do("POST", leave, nil), http.StatusConflict)
 
+	// Отсутствующий получатель — откатить смену роли владельца.
+	missing := fmt.Sprintf("/companies/%d/members/0/transfer-ownership", id)
+	expect(t, "нет участника", owner.do("POST", missing, nil), http.StatusNotFound)
+	expect(t, "владелец сохранил роль", owner.do("POST", leave, nil), http.StatusConflict)
+
 	// передаём владение участнику
 	userMember := profileID(user)
 	// через смену роли владельцем не сделать — только отдельной кнопкой
@@ -199,4 +204,36 @@ func TestCompanyTransferOwnership(t *testing.T) {
 
 	// теперь прежний владелец может выйти
 	expect(t, "выход после передачи", owner.do("POST", leave, nil), http.StatusNoContent)
+}
+
+func TestConcurrentOwnershipTransfer(t *testing.T) {
+	owner, _, author, worker, id := taskSetup(t)
+	members := fmt.Sprintf("/companies/%d/members", id)
+	targets := []int64{profileID(author), profileID(worker)}
+	statuses := make([]int, len(targets))
+	t.Run("две передачи от одного владельца", func(t *testing.T) {
+		for i, target := range targets {
+			t.Run(fmt.Sprint(target), func(t *testing.T) {
+				t.Parallel()
+				c := &client{t: t, session: owner.session}
+				path := fmt.Sprintf("%s/%d/transfer-ownership", members, target)
+				statuses[i] = c.do("POST", path, nil).status
+			})
+		}
+	})
+
+	if !(statuses[0] == 200 && statuses[1] == 403 || statuses[0] == 403 && statuses[1] == 200) {
+		t.Fatalf("ожидали одну успешную передачу и один отказ, получили %v", statuses)
+	}
+	list := owner.do("GET", members, nil)
+	expect(t, "участники после передачи", list, http.StatusOK)
+	owners := 0
+	for _, item := range list.list {
+		if item.(map[string]any)["role"] == "owner" {
+			owners++
+		}
+	}
+	if owners != 1 {
+		t.Fatalf("владельцев %d, ожидали 1", owners)
+	}
 }

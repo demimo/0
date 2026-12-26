@@ -25,6 +25,7 @@ import (
 	"math/rand"
 	"mime/multipart"
 	"net/http"
+	"net/http/cookiejar"
 	"net/textproto"
 	"os"
 	"strings"
@@ -179,7 +180,11 @@ func main() {
 
 // Регистрирует пользователя userN; уже есть — входит.
 func registerOrLogin(n int) *client {
-	c := &client{}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	c := &client{httpClient: &http.Client{Jar: jar}}
 	login := fmt.Sprintf("user%d", n)
 	name := fmt.Sprintf("%s %s", firstNames[n%len(firstNames)], lastNames[n%len(lastNames)])
 
@@ -207,8 +212,8 @@ func send(c *client, path string, i int) {
 
 // client — пользователь API со своей кукой сессии.
 type client struct {
-	session   string
-	profileID int64
+	httpClient *http.Client
+	profileID  int64
 }
 
 // Отправляет JSON-запрос; ошибка — программа останавливается.
@@ -256,25 +261,13 @@ func (c *client) upload(method, path, text, fileName, contentType string, conten
 	}
 }
 
-// Отправляет готовый запрос с кукой сессии, запоминает новую куку и разбирает ответ.
+// Отправляет запрос от имени пользователя и разбирает ответ.
 func (c *client) send(req *http.Request) (int, map[string]any) {
-	// прикладываем куку сессии
-	if c.session != "" {
-		req.AddCookie(&http.Cookie{Name: "session", Value: c.session})
-	}
-
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		log.Fatalf("сервер недоступен (запущен ли docker compose?): %v", err)
 	}
 	defer resp.Body.Close()
-
-	// запоминаем куку, если сервер её прислал
-	for _, cookie := range resp.Cookies() {
-		if cookie.Name == "session" {
-			c.session = cookie.Value
-		}
-	}
 
 	// разбираем тело; списки нам не нужны
 	result := map[string]any{}

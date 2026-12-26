@@ -13,26 +13,13 @@ func (s *CompanyService) Create(profileID int64, name string) (*models.Company, 
 		return nil, err
 	}
 
-	// сохраняем компанию в бд
+	// сохраняем компанию вместе с владельцем
 	company := &models.Company{
 		Name:     name,
 		JoinCode: code,
 	}
-	err = s.companyRepo.Create(company)
+	err = s.companyRepo.CreateWithOwner(company, profileID)
 	if err != nil {
-		return nil, err
-	}
-
-	// добавляем создателя владельцем
-	owner := &models.Member{
-		CompanyID: company.ID,
-		ProfileID: profileID,
-		Role:      "owner",
-	}
-	err = s.memberRepo.Create(owner)
-	if err != nil {
-		// владелец не добавился — удаляем компанию, чтобы не осталась без участников
-		s.companyRepo.Delete(company.ID)
 		return nil, err
 	}
 

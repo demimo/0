@@ -11,8 +11,8 @@ import (
 // Сообщения задачи компании видят и пишут все участники её компании (решает сервис задач).
 
 // Возвращает сообщения задачи компании по порядку отправки, не больше limit:
-// новые после afterID, иначе последние до beforeID; q — только с этим текстом.
-func (s *ChatService) ListCompanyTaskMessages(profileID, taskID, afterID, beforeID int64, q string, limit int) ([]*models.CompanyTaskMessage, error) {
+// новые после afterID, иначе последние до beforeID.
+func (s *ChatService) ListCompanyTaskMessages(profileID, taskID, afterID, beforeID int64, limit int) ([]*models.CompanyTaskMessage, error) {
 	// проверяем, что профиль видит задачу
 	_, err := s.taskService.GetCompanyTask(profileID, taskID)
 	if err != nil {
@@ -20,7 +20,7 @@ func (s *ChatService) ListCompanyTaskMessages(profileID, taskID, afterID, before
 	}
 
 	// получаем сообщения задачи
-	return s.companyTaskMessageRepo.List(taskID, afterID, beforeID, q, limit)
+	return s.companyTaskMessageRepo.List(taskID, afterID, beforeID, limit)
 }
 
 // Отправляет сообщение в задачу компании. upload — nil, если файла нет.

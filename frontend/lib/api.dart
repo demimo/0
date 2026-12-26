@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import 'file_type.dart';
+
 // Ошибка от сервера: код ответа и текст из поля "error".
 class ApiException implements Exception {
   final int status;
@@ -177,17 +179,6 @@ class Api {
   Future<List<dynamic>> messages(String path, {int beforeId = 0}) async =>
       await _send('GET', '$path?before_id=$beforeId');
 
-  // порция найденных по тексту сообщений, по порядку отправки: последние,
-  // а с beforeId — старше него
-  Future<List<dynamic>> searchMessages(
-    String path,
-    String query, {
-    int beforeId = 0,
-  }) async => await _send(
-    'GET',
-    '$path?q=${Uri.encodeQueryComponent(query)}&before_id=$beforeId',
-  );
-
   // порция сообщений новее afterId — то, что пришло с прошлого раза
   Future<List<dynamic>> newMessages(String path, int afterId) async =>
       await _send('GET', '$path?after_id=$afterId');
@@ -220,7 +211,7 @@ class Api {
         'file',
         bytes,
         filename: fileName,
-        contentType: _contentType(fileName),
+        contentType: MediaType.parse(fileMimeType(fileName, bytes)),
       ),
     );
 
@@ -251,23 +242,6 @@ class Api {
     }
 
     return resp.bodyBytes;
-  }
-
-  // тип файла по расширению; неизвестный — «просто байты»
-  MediaType _contentType(String fileName) {
-    final extension = fileName.split('.').last.toLowerCase();
-    return switch (extension) {
-      'png' => MediaType('image', 'png'),
-      'jpg' || 'jpeg' => MediaType('image', 'jpeg'),
-      'gif' => MediaType('image', 'gif'),
-      'webp' => MediaType('image', 'webp'),
-      'mp4' => MediaType('video', 'mp4'),
-      'mov' => MediaType('video', 'quicktime'),
-      'webm' => MediaType('video', 'webm'),
-      'pdf' => MediaType('application', 'pdf'),
-      'txt' => MediaType('text', 'plain'),
-      _ => MediaType('application', 'octet-stream'),
-    };
   }
 
   // задачи порциями, новые первыми; с beforeId — старше него

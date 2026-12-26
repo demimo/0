@@ -28,7 +28,7 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		chat := &models.Chat{Kind: "company", ID: c.ID, Title: c.Name}
 
 		// последнее сообщение; в пустом чате его нет
-		lasts, err := s.companyMessageRepo.List(c.ID, 0, 0, "", 1)
+		lasts, err := s.companyMessageRepo.List(c.ID, 0, 0, 1)
 		if err != nil {
 			return nil, err
 		}

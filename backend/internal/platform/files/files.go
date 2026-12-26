@@ -1,6 +1,6 @@
 // Package files — хранение файлов: байты в S3, сведения о файле — в таблице files.files.
 //
-// Только CRUD: сохранить, получить, удалить. Чьи это файлы и кто может их видеть,
+// Сохраняет и отдаёт файлы. Чьи это файлы и кто может их видеть,
 // пакет не знает — это решают модули, которые к файлам ведут (например, сообщения).
 package files
 
@@ -134,37 +134,4 @@ func (f *Files) Get(id int64) (*File, io.ReadCloser, error) {
 	}
 
 	return &file, reader, nil
-}
-
-// Удаляет файлы: записи из базы и байты из хранилища.
-func (f *Files) Delete(ids []int64) error {
-	// удалять нечего
-	if len(ids) == 0 {
-		return nil
-	}
-
-	// удаляем записи и сразу получаем ключи
-	rows, err := f.db.Query(`DELETE FROM files WHERE id = ANY($1) RETURNING key`, ids)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	// собираем ключи
-	keys := []string{}
-	for rows.Next() {
-		var key string
-		err := rows.Scan(&key)
-		if err != nil {
-			return err
-		}
-		keys = append(keys, key)
-	}
-	err = rows.Err()
-	if err != nil {
-		return err
-	}
-
-	// удаляем байты из хранилища
-	return f.storage.Delete(keys)
 }

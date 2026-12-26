@@ -13,9 +13,9 @@ import (
 // Собеседник удалил аккаунт — историю читать можно, писать ему — нет.
 
 // Возвращает сообщения переписки с otherID по порядку отправки, не больше limit:
-// новые после afterID, иначе последние до beforeID; q — только с этим текстом.
-func (s *ChatService) ListDirectMessages(profileID, otherID, afterID, beforeID int64, q string, limit int) ([]*models.DirectMessage, error) {
-	return s.directMessageRepo.List(profileID, otherID, afterID, beforeID, q, limit)
+// новые после afterID, иначе последние до beforeID.
+func (s *ChatService) ListDirectMessages(profileID, otherID, afterID, beforeID int64, limit int) ([]*models.DirectMessage, error) {
+	return s.directMessageRepo.List(profileID, otherID, afterID, beforeID, limit)
 }
 
 // Отправляет личное сообщение пользователю otherID. upload — nil, если файла нет.

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"backend/internal/company/models"
+	"backend/internal/company/repository"
 )
 
 // Возвращает участника компании по id его профиля; роль — в member.Role.
@@ -191,32 +192,15 @@ func (s *CompanyService) TransferOwnership(profileID, companyID, targetProfileID
 		return nil, ErrForbidden
 	}
 
-	// находим участника в этой компании
-	member, err := s.memberRepo.GetByProfile(companyID, targetProfileID)
-	if err != nil {
-		return nil, err
-	}
-
-	// самому себе передать нельзя
-	if member.ID == me.ID {
+	if targetProfileID == profileID {
 		return nil, ErrSelfTransfer
 	}
 
-	// участник становится владельцем
-	member.Role = "owner"
-	err = s.memberRepo.Update(member)
-	if err != nil {
-		return nil, err
+	member, err := s.memberRepo.TransferOwnership(me, targetProfileID)
+	if errors.Is(err, repository.ErrOwnerChanged) {
+		return nil, ErrForbidden
 	}
-
-	// прежний владелец становится админом
-	me.Role = "admin"
-	err = s.memberRepo.Update(me)
-	if err != nil {
-		return nil, err
-	}
-
-	return member, nil
+	return member, err
 }
 
 // Убирает профиль из компании.

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
+import '../widgets/new_task_dialog.dart';
 import 'task_screen.dart';
 import 'tasks_screen.dart';
 
@@ -159,76 +160,24 @@ class _CompanyScreenState extends State<CompanyScreen> {
     await _load();
   }
 
-  // диалог новой задачи
   Future<void> _newTask() async {
-    final title = TextEditingController();
-    final description = TextEditingController();
-    int? responsibleId;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Новая задача'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: title,
-                  decoration: const InputDecoration(labelText: 'Название'),
-                ),
-                TextField(
-                  controller: description,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Описание'),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: responsibleId,
-                  decoration: const InputDecoration(labelText: 'Ответственный'),
-                  items: [
-                    for (final m in _members)
-                      DropdownMenuItem(
-                        value: m['profile_id'] as int,
-                        child: Text(_nameOf(m['profile_id'])),
-                      ),
-                  ],
-                  onChanged: (v) => setDialogState(() => responsibleId = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Создать'),
-            ),
-          ],
-        ),
-      ),
+    final draft = await showNewTaskDialog(
+      context,
+      members: {
+        for (final m in _members)
+          m['profile_id'] as int: _nameOf(m['profile_id']),
+      },
     );
-    if (ok != true) return;
-
-    // ответственный обязателен
-    if (responsibleId == null) {
-      _toast('выберите ответственного');
-      return;
-    }
+    if (draft == null || !mounted) return;
 
     await _run(() async {
       await widget.api.createTask(
         widget.companyId,
-        title.text.trim(),
-        description.text,
-        responsibleId!,
+        draft.title,
+        draft.description,
+        draft.responsibleId!,
       );
-      await _load();
+      if (mounted) await _load();
     }, done: 'Задача создана');
   }
 

@@ -7,10 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
 import '../api.dart';
+import '../dates.dart';
+import '../file_type.dart';
 import '../screens/profile_screen.dart';
 import 'avatar.dart';
 import 'message_file.dart';
-import 'message_search.dart';
 
 // ChatView — переписка: список сообщений и поле ввода.
 // Один и тот же виджет для чата задачи и чата компании: отличается только адрес
@@ -267,12 +268,6 @@ class _ChatViewState extends State<ChatView> {
     });
   }
 
-  // картинка ли это — по расширению имени
-  bool _isImage(String name) {
-    final extension = name.split('.').last.toLowerCase();
-    return ['png', 'jpg', 'jpeg', 'gif', 'webp'].contains(extension);
-  }
-
   // превью прикреплённой картинки с крестиком в углу
   Widget _imagePreview() {
     return Stack(
@@ -319,20 +314,6 @@ class _ChatViewState extends State<ChatView> {
       final nearBottom = _scroll.offset < 200;
       if (nearBottom) _scroll.jumpTo(0);
     });
-  }
-
-  // "2026-10-20T06:33:40Z" → "06:33" сегодня, иначе "20.10 06:33"
-  String _time(String iso) {
-    final d = DateTime.parse(iso).toLocal();
-    final now = DateTime.now();
-    String two(int n) => n.toString().padLeft(2, '0');
-
-    final time = '${two(d.hour)}:${two(d.minute)}';
-    final today =
-        d.year == now.year && d.month == now.month && d.day == now.day;
-    if (today) return time;
-
-    return '${two(d.day)}.${two(d.month)} $time';
   }
 
   // имя автора над сообщением; нажатие открывает его профиль
@@ -392,7 +373,7 @@ class _ChatViewState extends State<ChatView> {
           if ((m['text'] as String).isNotEmpty) SelectableText(m['text']),
           const SizedBox(height: 2),
           Text(
-            _time(m['created_at']),
+            formatMessageTime(m['created_at']),
             style: Theme.of(context).textTheme.labelSmall,
           ),
         ],
@@ -404,23 +385,6 @@ class _ChatViewState extends State<ChatView> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // поиск по этой переписке — справа над сообщениями
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => showDialog(
-              context: context,
-              builder: (_) => MessageSearch(
-                api: widget.api,
-                path: widget.path,
-                profiles: _profiles,
-              ),
-            ),
-            icon: const Icon(Icons.search),
-            label: const Text('Поиск'),
-          ),
-        ),
-        const Divider(height: 1),
         // сообщения
         Expanded(
           child: _messages.isEmpty
@@ -474,7 +438,7 @@ class _ChatViewState extends State<ChatView> {
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: _isImage(_fileName!)
+              child: canPreviewImage(fileMimeType(_fileName!, _fileBytes!))
                   ? _imagePreview()
                   : InputChip(
                       avatar: const Icon(Icons.attach_file),
