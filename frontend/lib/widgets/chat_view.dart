@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:js_interop';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:web/web.dart' as web;
 
 import '../api.dart';
+import '../browser_files.dart'
+    if (dart.library.js_interop) '../browser_files_web.dart';
 import '../dates.dart';
 import '../file_type.dart';
 import '../screens/profile_screen.dart';
@@ -20,13 +20,13 @@ class ChatView extends StatefulWidget {
   final Map<int, Map<String, dynamic>> profiles;
   final int myProfileId;
 
-  const ChatView({
-    super.key,
+  ChatView({
+    Key? key,
     required this.path,
     required this.api,
     required this.profiles,
     required this.myProfileId,
-  });
+  }) : super(key: key ?? ValueKey(path));
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -51,7 +51,7 @@ class _ChatViewState extends State<ChatView> {
   bool _sending = false;
 
   final _focus = FocusNode();
-  late final JSFunction _onPaste = _paste.toJS;
+  late final VoidCallback _stopPaste;
 
   @override
   void initState() {
@@ -64,42 +64,33 @@ class _ChatViewState extends State<ChatView> {
       if (_scroll.position.extentAfter < 300) _loadOlder();
     });
 
-    web.document.addEventListener('paste', _onPaste);
+    _stopPaste = listenForPaste(
+      enabled: () => _focus.hasFocus && !_sending,
+      onFile: (name, bytes) {
+        if (!mounted) return;
+        setState(() {
+          _fileName = name.isEmpty ? 'вставка.png' : name;
+          _fileBytes = bytes;
+        });
+        _focus.requestFocus();
+      },
+    );
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    web.document.removeEventListener('paste', _onPaste);
+    _stopPaste();
     _text.dispose();
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _paste(web.Event event) {
-    if (!_focus.hasFocus || _sending) return;
-
-    final files = (event as web.ClipboardEvent).clipboardData?.files;
-    if (files == null || files.length == 0) return;
-
-    event.preventDefault();
-
-    final file = files.item(0)!;
-    file.arrayBuffer().toDart.then((buffer) {
-      if (!mounted) return;
-      setState(() {
-        _fileName = file.name.isEmpty ? 'вставка.png' : file.name;
-        _fileBytes = buffer.toDart.asUint8List();
-      });
-
-      _focus.requestFocus();
-    });
-  }
-
   Future<void> _loadLast() async {
     try {
       final last = await widget.api.messages(widget.path);
+      if (!mounted) return;
       await _loadAuthors(last);
       if (!mounted) return;
 
@@ -123,6 +114,7 @@ class _ChatViewState extends State<ChatView> {
       if (fresh.isEmpty || !mounted) return;
 
       await _loadAuthors(fresh);
+      if (!mounted) return;
       setState(() => _messages.addAll(fresh));
       _scrollToBottom();
     } catch (_) {
@@ -141,6 +133,7 @@ class _ChatViewState extends State<ChatView> {
         widget.path,
         beforeId: firstMessageId,
       );
+      if (!mounted) return;
 
       if (older.isEmpty) {
         _olderEnd = true;
@@ -197,6 +190,7 @@ class _ChatViewState extends State<ChatView> {
         await widget.api.sendMessage(widget.path, text);
       }
 
+      if (!mounted) return;
       _text.clear();
       _clearFile();
       await _loadNew();
@@ -207,18 +201,20 @@ class _ChatViewState extends State<ChatView> {
     } catch (_) {
       _toast('нет связи с сервером');
     } finally {
-      if (mounted) setState(() => _sending = false);
-
-      _focus.requestFocus();
+      if (mounted) {
+        setState(() => _sending = false);
+        _focus.requestFocus();
+      }
     }
   }
 
   Future<void> _pickFile() async {
     final file = await FilePicker.pickFile();
 
-    if (file == null) return;
+    if (file == null || !mounted) return;
 
     final bytes = await file.xFile.readAsBytes();
+    if (!mounted) return;
     setState(() {
       _fileName = file.name;
       _fileBytes = bytes;

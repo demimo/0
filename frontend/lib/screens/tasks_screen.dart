@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../widgets/avatar.dart';
 import '../widgets/new_task_dialog.dart';
+import '../widgets/workspace.dart';
 import 'task_screen.dart';
 
 class TasksScreen extends StatefulWidget {
   final Api api;
-  const TasksScreen({super.key, required this.api});
+  final OpenPage onOpen;
+  const TasksScreen({super.key, required this.api, required this.onOpen});
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -34,6 +36,7 @@ class _TasksScreenState extends State<TasksScreen> {
   Future<void> _loadCompanies() async {
     await _run(() async {
       final companies = await widget.api.myCompanies();
+      if (!mounted) return;
       setState(() => _companies = companies);
       await _select(0);
     });
@@ -44,6 +47,7 @@ class _TasksScreenState extends State<TasksScreen> {
     await _run(() async {
       if (selected == 0) {
         final tasks = await widget.api.personalTasks();
+        if (!mounted) return;
         setState(() {
           _selected = 0;
           _tasks = tasks;
@@ -61,6 +65,7 @@ class _TasksScreenState extends State<TasksScreen> {
         members.map((m) => m['profile_id'] as int),
       );
 
+      if (!mounted) return;
       setState(() {
         _selected = selected;
         _tasks = tasks;
@@ -81,6 +86,7 @@ class _TasksScreenState extends State<TasksScreen> {
           ? await widget.api.personalTasks(beforeId: beforeId)
           : await widget.api.companyTasks(_selected, beforeId: beforeId);
 
+      if (!mounted) return;
       if (more.isEmpty) {
         _tasksEnd = true;
         return;
@@ -110,19 +116,16 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Future<void> _openTask(int taskId) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TaskScreen(
-          api: widget.api,
-          personal: _personal,
-          taskId: taskId,
-          members: _members,
-          profiles: _profiles,
-        ),
+    await widget.onOpen(
+      TaskScreen(
+        api: widget.api,
+        personal: _personal,
+        taskId: taskId,
+        members: _members,
+        profiles: _profiles,
       ),
     );
-    await _select(_selected);
+    if (mounted) await _select(_selected);
   }
 
   Future<void> _newTask() async {
@@ -155,84 +158,108 @@ class _TasksScreenState extends State<TasksScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Задачи')),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Задачи')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newTask,
-        icon: const Icon(Icons.add),
-        label: const Text('Новая задача'),
+      appBar: AppBar(
+        title: const Text('Задачи'),
+        actions: [
+          IconButton(
+            tooltip: 'Новая задача',
+            onPressed: _loading ? null : _newTask,
+            icon: const Icon(Icons.add),
+          ),
+          const SizedBox(width: 6),
+        ],
       ),
-
-      body: NotificationListener<ScrollNotification>(
-        onNotification: (n) {
-          if (n.metrics.extentAfter < 300) _loadMore();
-          return false;
-        },
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DropdownButtonFormField<int>(
-                      initialValue: _selected,
-                      decoration: const InputDecoration(labelText: 'Задачи'),
-                      items: [
-                        const DropdownMenuItem(value: 0, child: Text('Личные')),
-                        for (final c in _companies)
-                          DropdownMenuItem(
-                            value: c['id'] as int,
-                            child: Text(c['name']),
-                          ),
-                      ],
-                      onChanged: (v) => _select(v!),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.metrics.extentAfter < 300) _loadMore();
+                return false;
+              },
+              child: ListView(
+                padding: const EdgeInsets.all(10),
+                children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: _selected,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Список',
                     ),
-                    const SizedBox(height: 16),
-                    if (_tasks.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Задач пока нет',
-                          textAlign: TextAlign.center,
+                    items: [
+                      const DropdownMenuItem(value: 0, child: Text('Личные')),
+                      for (final c in _companies)
+                        DropdownMenuItem(
+                          value: c['id'] as int,
+                          child: Text(
+                            c['name'],
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
+                    ],
+                    onChanged: (v) => _select(v!),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_tasks.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'Задач пока нет',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.onSurfaceVariant),
                       ),
-                    for (final t in _tasks)
-                      Card(
-                        child: ListTile(
-                          leading: _personal
-                              ? null
-                              : Avatar(
-                                  api: widget.api,
-                                  profile: _profiles[t['responsible_id']],
-                                ),
-                          title: Text(t['title']),
-                          subtitle: _personal
-                              ? null
-                              : Text(
-                                  'Поставил: ${_name(t['author_id'])} · Ответственный: ${_name(t['responsible_id'])}',
-                                ),
-                          trailing: Chip(label: Text(statusName(t['status']))),
-                          onTap: () => _openTask(t['id']),
+                    ),
+                  for (final t in _tasks)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      child: ListTile(
+                        horizontalTitleGap: 10,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 2,
                         ),
+                        leading: _personal
+                            ? Icon(
+                                switch (t['status']) {
+                                  'done' => Icons.check_circle_outline,
+                                  'in_progress' => Icons.timelapse,
+                                  _ => Icons.radio_button_unchecked,
+                                },
+                                size: 20,
+                                color: colors.primary,
+                              )
+                            : Avatar(
+                                api: widget.api,
+                                profile: _profiles[t['responsible_id']],
+                                radius: 14,
+                              ),
+                        title: Text(
+                          t['title'],
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            statusName(t['status']),
+                            if (!_personal)
+                              'Поставил: ${_name(t['author_id'])} · Ответственный: ${_name(t['responsible_id'])}',
+                          ].join(' · '),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => _openTask(t['id']),
                       ),
-                    const SizedBox(height: 80),
-                  ],
-                ),
+                    ),
+                  TextButton.icon(
+                    onPressed: _newTask,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Новая задача'),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -264,6 +264,8 @@ class _CompanyScreenState extends State<CompanyScreen> {
         appBar: AppBar(
           title: Text(_company!['name']),
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               const Tab(text: 'Главная'),
               const Tab(text: 'Задачи'),
@@ -434,32 +436,44 @@ class _CompanyScreenState extends State<CompanyScreen> {
       leading: Avatar(api: widget.api, profile: _profiles[profileId]),
       title: Text('${_nameOf(profileId)}${isMe ? ' (вы)' : ''}'),
       subtitle: Text(_roleName(role)),
-      trailing: Wrap(
-        spacing: 4,
-        children: [
-          if (_isOwner && canManage)
-            TextButton(
-              onPressed: () =>
-                  _changeRole(profileId, role == 'admin' ? 'member' : 'admin'),
-              child: Text(
-                role == 'admin' ? 'Сделать участником' : 'Сделать админом',
-              ),
+      trailing: !_isAdmin || !canManage
+          ? null
+          : PopupMenuButton<String>(
+              tooltip: 'Управление участником',
+              onSelected: (action) {
+                switch (action) {
+                  case 'role':
+                    _changeRole(
+                      profileId,
+                      role == 'admin' ? 'member' : 'admin',
+                    );
+                  case 'transfer':
+                    _transfer(profileId);
+                  case 'remove':
+                    _remove(profileId);
+                }
+              },
+              itemBuilder: (_) => [
+                if (_isOwner) ...[
+                  PopupMenuItem(
+                    value: 'role',
+                    child: Text(
+                      role == 'admin'
+                          ? 'Сделать участником'
+                          : 'Сделать админом',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'transfer',
+                    child: Text('Передать владение'),
+                  ),
+                ],
+                const PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Удалить из компании'),
+                ),
+              ],
             ),
-
-          if (_isOwner && canManage)
-            TextButton(
-              onPressed: () => _transfer(profileId),
-              child: const Text('Передать владение'),
-            ),
-
-          if (_isAdmin && canManage)
-            IconButton(
-              tooltip: 'Удалить из компании',
-              icon: const Icon(Icons.person_remove_outlined),
-              onPressed: () => _remove(profileId),
-            ),
-        ],
-      ),
     );
   }
 
@@ -477,7 +491,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 900),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,

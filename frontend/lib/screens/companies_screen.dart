@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../widgets/workspace.dart';
 import 'company_screen.dart';
 
 class CompaniesScreen extends StatefulWidget {
   final Api api;
-  const CompaniesScreen({super.key, required this.api});
+  final OpenPage onOpen;
+  const CompaniesScreen({super.key, required this.api, required this.onOpen});
 
   @override
   State<CompaniesScreen> createState() => _CompaniesScreenState();
@@ -22,10 +24,17 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _name.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     await _run(() async {
       final list = await widget.api.myCompanies();
-      setState(() => _companies = list);
+      if (mounted) setState(() => _companies = list);
     });
   }
 
@@ -47,24 +56,21 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
 
   Future<void> _create() => _run(() async {
     await widget.api.createCompany(_name.text);
+    if (!mounted) return;
     _name.clear();
     await _load();
   }, done: 'Компания создана');
 
   Future<void> _join() => _run(() async {
     await widget.api.joinByCompanyCode(_code.text.trim());
+    if (!mounted) return;
     _code.clear();
     await _load();
   }, done: 'Вы вступили в компанию');
 
   Future<void> _open(int id) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CompanyScreen(api: widget.api, companyId: id),
-      ),
-    );
-    await _load();
+    await widget.onOpen(CompanyScreen(api: widget.api, companyId: id));
+    if (mounted) await _load();
   }
 
   @override
@@ -72,47 +78,39 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Компании')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(10),
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _section('Мои компании', [
-                    if (_companies == null)
-                      const Center(child: CircularProgressIndicator()),
-                    if (_companies != null && _companies!.isEmpty)
-                      const Text('Вы пока ни в одной компании.'),
-                    for (final c in _companies ?? [])
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(c['name']),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _open(c['id']),
-                      ),
-                  ]),
-                  _section('Создать компанию', [
-                    TextField(
-                      controller: _name,
-                      decoration: const InputDecoration(labelText: 'Название'),
-                    ),
-                    _button('Создать', _create),
-                  ]),
-                  _section('Вступить по коду компании', [
-                    TextField(
-                      controller: _code,
-                      decoration: const InputDecoration(
-                        labelText: 'Код компании',
-                      ),
-                    ),
-                    _button('Вступить', _join),
-                  ]),
-                ],
+          _section('Мои компании', [
+            if (_companies == null)
+              const Center(child: CircularProgressIndicator()),
+            if (_companies != null && _companies!.isEmpty)
+              const Text('Вы пока ни в одной компании.'),
+            for (final c in _companies ?? [])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  c['name'],
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(c['id']),
               ),
+          ]),
+          _section('Создать компанию', [
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Название'),
             ),
-          ),
+            _button('Создать', _create),
+          ]),
+          _section('Вступить по коду компании', [
+            TextField(
+              controller: _code,
+              decoration: const InputDecoration(labelText: 'Код компании'),
+            ),
+            _button('Вступить', _join),
+          ]),
         ],
       ),
     );
@@ -120,7 +118,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
 
   Widget _section(String title, List<Widget> children) {
     return Card(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

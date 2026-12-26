@@ -58,6 +58,45 @@ func TestTaskChat(t *testing.T) {
 	expect(t, "чат после удаления", owner.do("GET", path, nil), http.StatusNotFound)
 }
 
+func TestCompanyAndTaskChatsAreSeparate(t *testing.T) {
+	owner, companyID, _ := createCompany(t)
+	defer owner.do("DELETE", "/me", nil)
+	taskID := createTask(t, owner, owner, companyID)
+	company := fmt.Sprintf("/companies/%d/messages", companyID)
+	task := fmt.Sprintf("/company-tasks/%d/messages", taskID)
+
+	first := owner.do("POST", company, map[string]string{"text": "Общее объявление"})
+	expect(t, "сообщение компании", first, http.StatusCreated)
+	expect(t, "обсуждение задачи", owner.do("POST", task, map[string]string{"text": "Проверить отчёт"}), http.StatusCreated)
+
+	newer := owner.do("GET", fmt.Sprintf("%s?after_id=%d", company, int64(first.body["id"].(float64))), nil)
+	expect(t, "обновление чата компании", newer, http.StatusOK)
+	if len(newer.list) != 0 {
+		t.Fatalf("в чате компании появились сообщения задачи: %v", newer.list)
+	}
+
+	chats := owner.do("GET", "/me/chats", nil)
+	expect(t, "список переписок", chats, http.StatusOK)
+	if len(chats.list) != 2 {
+		t.Fatalf("ожидали две переписки: %v", chats.list)
+	}
+	previews := map[string]any{}
+	for _, item := range chats.list {
+		c := chat(item)
+		previews[c["kind"].(string)] = c["last_text"]
+	}
+	for _, tc := range []struct{ kind, path, text string }{
+		{"company", company, "Общее объявление"},
+		{"company_task", task, "Проверить отчёт"},
+	} {
+		history := owner.do("GET", tc.path, nil)
+		expect(t, "история", history, http.StatusOK)
+		if previews[tc.kind] != tc.text || len(history.list) != 1 || chat(history.list[0])["text"] != tc.text {
+			t.Fatalf("%s: последнее сообщение %v, история %v", tc.path, previews[tc.kind], history.list)
+		}
+	}
+}
+
 func TestDeleteOwnerRemovesCompany(t *testing.T) {
 	owner, companyID, code := createCompany(t)
 	user, _ := register(t)

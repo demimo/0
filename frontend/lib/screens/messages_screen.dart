@@ -6,13 +6,15 @@ import '../api.dart';
 import '../dates.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
+import '../widgets/workspace.dart';
 import 'company_screen.dart';
 import 'profile_screen.dart';
 import 'task_screen.dart';
 
 class MessagesScreen extends StatefulWidget {
   final Api api;
-  const MessagesScreen({super.key, required this.api});
+  final OpenPage onOpen;
+  const MessagesScreen({super.key, required this.api, required this.onOpen});
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
@@ -36,6 +38,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -104,14 +107,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
     try {
       final profile = await widget.api.profileByCode(code.text.trim());
       if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              ProfileScreen(api: widget.api, profileId: profile['id']),
-        ),
+      await widget.onOpen(
+        ProfileScreen(api: widget.api, profileId: profile['id']),
       );
-      await _load();
+      if (mounted) await _load();
     } on ApiException catch (e) {
       _toast(
         e.status == 404 ? 'Пользователь с таким кодом не найден' : e.message,
@@ -127,8 +126,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     _ => 'Открыть задачу',
   };
 
-  Future<void> _openSource() async {
-    final chat = _open!;
+  Future<void> _openSource(BuildContext ctx, Map<String, dynamic> chat) async {
     final id = chat['id'] as int;
 
     try {
@@ -138,9 +136,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
         _ => await _companyTaskScreen(id),
       };
 
-      if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-      await _load();
+      if (!ctx.mounted) return;
+      await Navigator.push(ctx, MaterialPageRoute(builder: (_) => screen));
+      if (mounted) await _load();
     } on ApiException catch (e) {
       _toast(e.message);
     } catch (_) {
@@ -174,7 +172,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final where = switch (chat['kind']) {
       'company' => 'Чат компании',
       'direct' => 'Личные сообщения',
-      _ => chat['subtitle'] ?? 'Задача',
+      _ => chat['subtitle'] == null ? 'Задача' : 'Задача · ${chat['subtitle']}',
     };
 
     final authorId = chat['last_author_id'] as int?;
@@ -191,52 +189,49 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_chats == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Сообщения')),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(_open == null ? 'Сообщения' : _open!['title']),
+        title: const Text('Сообщения'),
         actions: [
-          if (_open != null)
-            TextButton.icon(
-              onPressed: _openSource,
-              icon: Icon(_icon(_open!['kind'])),
-              label: Text(_sourceName(_open!['kind'])),
-            ),
           IconButton(
             tooltip: 'Найти по коду',
-            icon: const Icon(Icons.person_search),
+            icon: const Icon(Icons.person_search_outlined),
             onPressed: _findByCode,
           ),
+          const SizedBox(width: 6),
         ],
       ),
-      body: Row(
-        children: [
-          SizedBox(width: 360, child: _list()),
-          const VerticalDivider(width: 1),
-          Expanded(child: _dialog()),
-        ],
-      ),
+      body: _chats == null
+          ? const Center(child: CircularProgressIndicator())
+          : _list(),
     );
   }
 
-  Widget _dialog() {
-    if (_open == null) {
-      return const Center(child: Text('Выберите переписку слева'));
-    }
-
-    return ChatView(
-      key: ValueKey(widget.api.chatPath(_open!)),
-      path: widget.api.chatPath(_open!),
-      api: widget.api,
-      profiles: _profiles,
-      myProfileId: _myProfileId!,
+  Future<void> _openChat(Map<String, dynamic> chat) async {
+    setState(() => _open = chat);
+    await widget.onOpen(
+      Builder(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(
+            title: Text(chat['title'], overflow: TextOverflow.ellipsis),
+            actions: [
+              IconButton(
+                tooltip: _sourceName(chat['kind']),
+                onPressed: () => _openSource(ctx, chat),
+                icon: Icon(_icon(chat['kind'])),
+              ),
+            ],
+          ),
+          body: ChatView(
+            path: widget.api.chatPath(chat),
+            api: widget.api,
+            profiles: _profiles,
+            myProfileId: _myProfileId!,
+          ),
+        ),
+      ),
     );
+    if (mounted && _open == chat) setState(() => _open = null);
   }
 
   Widget _list() {
@@ -260,9 +255,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
               hintText: 'Найти переписку',
               prefixIcon: const Icon(Icons.search, size: 20),
               filled: true,
-              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide.none,
+              ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide.none,
               ),
               contentPadding: const EdgeInsets.symmetric(
@@ -277,21 +276,22 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
         Padding(
           padding: const EdgeInsets.all(8),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final f in _filters.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(f.value),
-                      selected: _filter == f.key,
-                      onSelected: (_) => setState(() => _filter = f.key),
-                    ),
-                  ),
-              ],
-            ),
+          child: Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              for (final f in _filters.entries)
+                ChoiceChip(
+                  showCheckmark: false,
+                  label: Text(f.value),
+                  labelStyle: const TextStyle(fontSize: 12),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 9),
+                  padding: EdgeInsets.zero,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  selected: _filter == f.key,
+                  onSelected: (_) => setState(() => _filter = f.key),
+                ),
+            ],
           ),
         ),
         const Divider(height: 1),
@@ -324,11 +324,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   Widget _tiles(List<dynamic> chats) {
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(6),
       children: [
         for (final c in chats)
           ListTile(
             selected: _same(c, _open),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            horizontalTitleGap: 10,
 
             leading: c['kind'] == 'direct'
                 ? Avatar(api: widget.api, profile: _profiles[c['id']])
@@ -344,7 +346,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               overflow: TextOverflow.ellipsis,
             ),
             trailing: Text(formatMessageTime(c['last_at'], inChatList: true)),
-            onTap: () => setState(() => _open = c),
+            onTap: () => _openChat(c),
           ),
       ],
     );

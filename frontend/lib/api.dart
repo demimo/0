@@ -60,6 +60,22 @@ class Api {
       _send('POST', '/login', {'login': login, 'password': password});
   Future<void> logout() => _send('POST', '/logout');
 
+  Future<List<dynamic>> notes({int beforeId = 0}) async =>
+      await _send('GET', '/me/notes?before_id=$beforeId');
+  Future<Map<String, dynamic>> createNote(String content) async =>
+      await _send('POST', '/me/notes', {'content': content});
+  Future<Map<String, dynamic>> note(int id) async =>
+      await _send('GET', '/me/notes/$id');
+  Future<Map<String, dynamic>> updateNote(
+    int id, {
+    String? title,
+    String? content,
+  }) async => await _send('PUT', '/me/notes/$id', {
+    'title': ?title,
+    'content': ?content,
+  });
+  Future<void> deleteNote(int id) => _send('DELETE', '/me/notes/$id');
+
   Future<Map<String, dynamic>> me() async => await _send('GET', '/me');
   Future<void> changeLogin(String login) =>
       _send('PUT', '/me', {'login': login});

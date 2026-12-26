@@ -160,21 +160,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _section('Профиль', [
-                    Row(
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Avatar(api: widget.api, profile: _profile, radius: 32),
-                        const SizedBox(width: 16),
                         FilledButton.tonal(
                           onPressed: _setAvatar,
                           child: const Text('Загрузить фото'),
                         ),
-                        if (_profile!['avatar_id'] != null) ...[
-                          const SizedBox(width: 8),
+                        if (_profile!['avatar_id'] != null)
                           TextButton(
                             onPressed: _deleteAvatar,
                             child: const Text('Убрать'),
                           ),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 8),

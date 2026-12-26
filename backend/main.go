@@ -28,6 +28,9 @@ import (
 	filerepository "backend/internal/file/repository"
 	fileservice "backend/internal/file/service"
 	"backend/internal/file/storage"
+	notehandler "backend/internal/note/handler"
+	notemigrations "backend/internal/note/migrations"
+	noterepository "backend/internal/note/repository"
 	"backend/internal/platform"
 	taskhandler "backend/internal/task/handler"
 	taskmigrations "backend/internal/task/migrations"
@@ -68,6 +71,7 @@ func main() {
 		{"users", usermigrations.FS},
 		{"companies", companymigrations.FS},
 		{"tasks", taskmigrations.FS},
+		{"notes", notemigrations.FS},
 		{"files", filemigrations.FS},
 		{"chats", chatmigrations.FS},
 	}
@@ -84,6 +88,8 @@ func main() {
 	defer companyDB.Close()
 	taskDB := openDB(dsn, "tasks")
 	defer taskDB.Close()
+	noteDB := openDB(dsn, "notes")
+	defer noteDB.Close()
 	chatDB := openDB(dsn, "chats")
 	defer chatDB.Close()
 	fileDB := openDB(dsn, "files")
@@ -121,6 +127,8 @@ func main() {
 	personalTaskRepo := taskrepository.NewPersonalTaskRepo(taskDB)
 	taskService := taskservice.NewTaskService(companyTaskRepo, personalTaskRepo, companyService)
 	taskHandler := taskhandler.NewTaskHandler(taskService)
+
+	noteHandler := notehandler.NewNoteHandler(noterepository.NewNoteRepo(noteDB))
 
 	companyTaskMessageRepo := chatrepository.NewCompanyTaskMessageRepo(chatDB)
 	companyMessageRepo := chatrepository.NewCompanyMessageRepo(chatDB)
@@ -193,6 +201,12 @@ func main() {
 	mux.HandleFunc("GET /personal-tasks/{id}", requireAuth(taskHandler.GetPersonalTask))
 	mux.HandleFunc("PUT /personal-tasks/{id}", requireAuth(taskHandler.UpdatePersonalTask))
 	mux.HandleFunc("DELETE /personal-tasks/{id}", requireAuth(taskHandler.DeletePersonalTask))
+
+	mux.HandleFunc("GET /me/notes", requireAuth(noteHandler.List))
+	mux.HandleFunc("POST /me/notes", requireAuth(noteHandler.Create))
+	mux.HandleFunc("GET /me/notes/{id}", requireAuth(noteHandler.Get))
+	mux.HandleFunc("PUT /me/notes/{id}", requireAuth(noteHandler.Update))
+	mux.HandleFunc("DELETE /me/notes/{id}", requireAuth(noteHandler.Delete))
 
 	mux.HandleFunc("GET /me/chats", requireAuth(chatHandler.ListChats))
 	mux.HandleFunc("GET /company-tasks/{id}/messages", requireAuth(chatHandler.ListCompanyTaskMessages))

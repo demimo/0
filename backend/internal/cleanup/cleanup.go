@@ -50,6 +50,14 @@ func (c *Cleanup) Run(before time.Time) error {
 	}
 
 	_, err = c.db.Exec(
+		`DELETE FROM notes.counters c
+		 WHERE NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id = c.profile_id)`,
+	)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.db.Exec(
 		`DELETE FROM tasks.personal_tasks t
 		 WHERE NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id = t.author_id)`,
 	)

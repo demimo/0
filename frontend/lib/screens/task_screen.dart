@@ -213,13 +213,17 @@ class _TaskScreenState extends State<TaskScreen> {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 840),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _section('Статус', [
                   if (_canEdit)
                     SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                      ),
                       segments: const [
                         ButtonSegment(value: 'new', label: Text('Новая')),
                         ButtonSegment(
@@ -249,6 +253,7 @@ class _TaskScreenState extends State<TaskScreen> {
                     const SizedBox(height: 8),
                     if (_canEdit)
                       DropdownButtonFormField<int>(
+                        isExpanded: true,
                         key: ValueKey(_task!['responsible_id']),
                         initialValue: _task!['responsible_id'],
                         decoration: const InputDecoration(
@@ -266,7 +271,12 @@ class _TaskScreenState extends State<TaskScreen> {
                                     radius: 12,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(_name(m['profile_id'])),
+                                  Expanded(
+                                    child: Text(
+                                      _name(m['profile_id']),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

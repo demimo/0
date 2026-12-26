@@ -1,10 +1,10 @@
-import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:web/web.dart' as web;
 
 import '../api.dart';
+import '../browser_files.dart'
+    if (dart.library.js_interop) '../browser_files_web.dart';
 import '../file_type.dart';
 
 class MessageFile extends StatefulWidget {
@@ -67,16 +67,7 @@ class _MessageFileState extends State<MessageFile> {
         widget.message['id'],
       );
 
-      final blob = web.Blob(
-        [bytes.toJS].toJS,
-        web.BlobPropertyBag(type: _type),
-      );
-      final url = web.URL.createObjectURL(blob);
-      final link = web.HTMLAnchorElement()
-        ..href = url
-        ..download = _name;
-      link.click();
-      web.URL.revokeObjectURL(url);
+      downloadFile(_name, _type, bytes);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(

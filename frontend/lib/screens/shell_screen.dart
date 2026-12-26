@@ -1,102 +1,370 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../notes.dart';
+import '../widgets/workspace.dart';
 import 'companies_screen.dart';
 import 'home_screen.dart';
 import 'messages_screen.dart';
+import 'notes_screen.dart';
 import 'tasks_screen.dart';
+
+enum _Section {
+  notes('Заметки', Icons.description_outlined, LogicalKeyboardKey.digit1),
+  tasks('Задачи', Icons.task_alt, LogicalKeyboardKey.digit2),
+  messages('Сообщения', Icons.forum_outlined, LogicalKeyboardKey.digit3),
+  companies('Компании', Icons.business_outlined, LogicalKeyboardKey.digit4),
+  profile('Профиль', Icons.account_circle_outlined, LogicalKeyboardKey.digit5);
+
+  const _Section(this.label, this.icon, this.key);
+  final String label;
+  final IconData icon;
+  final LogicalKeyboardKey key;
+}
 
 class ShellScreen extends StatefulWidget {
   final Api api;
   final VoidCallback onLoggedOut;
-  const ShellScreen({super.key, required this.api, required this.onLoggedOut});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
+  const ShellScreen({
+    super.key,
+    required this.api,
+    required this.onLoggedOut,
+    required this.themeMode,
+    required this.onThemeChanged,
+  });
 
   @override
   State<ShellScreen> createState() => _ShellScreenState();
 }
 
 class _ShellScreenState extends State<ShellScreen> {
-  int _selected = 0;
-  int _opened = 0;
+  _Section? _selected;
+  final _pages = GlobalKey<NavigatorState>();
+  final _themeMenu = GlobalKey<PopupMenuButtonState<ThemeMode>>();
+  final _editor = FocusNode();
+  late final Notes _notes = Notes(widget.api);
+  Route<void>? _page;
+  bool _collapsed = false;
+  bool _showDetail = true;
+  late final AppLifecycleListener _lifecycle;
 
-  Future<void> _logout() async {
-    try {
-      await widget.api.logout();
-    } catch (_) {}
-    widget.onLoggedOut();
-  }
-
-  void _onSelect(int index) {
-    setState(() {
-      _selected = index;
-      _opened++;
-    });
-  }
-
-  Widget _section() {
-    final screen = switch (_selected) {
-      0 => TasksScreen(api: widget.api),
-      1 => MessagesScreen(api: widget.api),
-      2 => CompaniesScreen(api: widget.api),
-      _ => HomeScreen(api: widget.api, onLoggedOut: widget.onLoggedOut),
-    };
-
-    return Navigator(
-      key: ValueKey(_opened),
-      onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => screen),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _notes.loadMore();
+    _lifecycle = AppLifecycleListener(onInactive: _notes.save);
+    FocusManager.instance.addEarlyKeyEventHandler(_onKey);
   }
 
   @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
+    _lifecycle.dispose();
+    _notes.dispose();
+    _editor.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      // Не переключаем раздел под открытым диалогом.
+      final focus = FocusManager.instance.primaryFocus?.context;
+      if (ModalRoute.of(context)?.isCurrent != true ||
+          (focus != null && ModalRoute.of(focus) is PopupRoute)) {
+        return KeyEventResult.ignored;
+      }
+      for (final binding in _shortcuts.entries) {
+        if (binding.key.accepts(event, HardwareKeyboard.instance)) {
+          binding.value();
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    }
+    Tooltip.dismissAllToolTips();
+    ContextMenuController.removeAny();
+    var dismissed = false;
+    // Диалоги открываются в корневом Navigator, выпадающие списки — в ближайшем.
+    for (final nav in [Navigator.of(context), _pages.currentState]) {
+      nav?.popUntil((route) {
+        if (route is! PopupRoute) return true;
+        dismissed = true;
+        return false;
+      });
+    }
+    if (!dismissed && _selected != null && !_collapsed) {
+      _collapse();
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _desktop() {
+    _pages.currentState?.popUntil((route) => route.isFirst);
+    _page = null;
+  }
+
+  Future<void> _openPage(Widget screen) async {
+    _desktop();
+    final route = MaterialPageRoute<void>(builder: (_) => screen);
+    setState(() {
+      _page = route;
+      _showDetail = true;
+    });
+    await _pages.currentState!.push(route);
+    if (!mounted || route != _page) return;
+    setState(() {
+      _page = null;
+      _showDetail = false;
+      if (_selected == _Section.profile) _selected = null;
+    });
+  }
+
+  void _collapse() {
+    if (_selected == _Section.profile) _desktop();
+    setState(() {
+      _collapsed = true;
+      if (_selected == _Section.profile) _selected = null;
+    });
+  }
+
+  void _select(_Section section) {
+    final same = section == _selected;
+    if (same &&
+        !_collapsed &&
+        (!_compact || !_showDetail || section == _Section.profile)) {
+      _collapse();
+      return;
+    }
+    if (!same || _compact) _desktop();
+    setState(() {
+      _selected = section;
+      _collapsed = false;
+      _showDetail = false;
+    });
+    if (section == _Section.profile) {
+      _openPage(HomeScreen(api: widget.api, onLoggedOut: widget.onLoggedOut));
+    }
+  }
+
+  Future<void> _openNote([int? id]) async {
+    _desktop();
+    setState(() {
+      _selected = _Section.notes;
+      _collapsed = false;
+      _showDetail = true;
+    });
+    try {
+      final opened = await _notes.open(id);
+      if (!mounted || !opened || _page != null) return;
+      _editor.requestFocus();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _showDetail = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e is ApiException && e.status == 404
+                ? 'Заметка больше недоступна'
+                : 'Не удалось открыть заметку',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _logout() async {
+    if (!await _notes.save()) {
+      if (mounted) {
+        _desktop();
+        setState(() {
+          _selected = _Section.notes;
+          _collapsed = false;
+          _showDetail = true;
+        });
+      }
+      return;
+    }
+    try {
+      await widget.api.logout();
+    } catch (_) {}
+    if (mounted) widget.onLoggedOut();
+  }
+
+  Widget? _sidebar() => switch (_selected) {
+    _Section.notes => NotesList(notes: _notes, onOpen: _openNote),
+    _Section.tasks => TasksScreen(api: widget.api, onOpen: _openPage),
+    _Section.messages => MessagesScreen(api: widget.api, onOpen: _openPage),
+    _Section.companies => CompaniesScreen(api: widget.api, onOpen: _openPage),
+    _ => null,
+  };
+
+  // Размер рабочей области может отличаться от размера окна браузера.
+  bool _compact = false;
+
+  late final Map<SingleActivator, VoidCallback> _shortcuts = {
+    for (final s in _Section.values)
+      SingleActivator(s.key, alt: true, includeRepeats: false): () =>
+          _select(s),
+    const SingleActivator(
+      LogicalKeyboardKey.keyN,
+      alt: true,
+      includeRepeats: false,
+    ): _openNote,
+    const SingleActivator(
+      LogicalKeyboardKey.keyT,
+      alt: true,
+      includeRepeats: false,
+    ): () =>
+        _themeMenu.currentState?.showButtonMenu(),
+    const SingleActivator(
+      LogicalKeyboardKey.digit0,
+      alt: true,
+      includeRepeats: false,
+    ): _logout,
+    const SingleActivator(LogicalKeyboardKey.keyS, control: true): _notes.save,
+    const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _notes.save,
+  };
+
+  @override
   Widget build(BuildContext context) {
+    final sidebar = _sidebar();
     return Scaffold(
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: _selected,
-            onDestinationSelected: _onSelect,
-            labelType: NavigationRailLabelType.all,
-            destinations: const [
-              NavigationRailDestination(
-                icon: Icon(Icons.task_alt_outlined),
-                selectedIcon: Icon(Icons.task_alt),
-                label: Text('Задачи'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.chat_bubble_outline),
-                selectedIcon: Icon(Icons.chat_bubble),
-                label: Text('Сообщения'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.business_outlined),
-                selectedIcon: Icon(Icons.business),
-                label: Text('Компании'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: Text('Профиль'),
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _rail(),
+              const SizedBox(width: 8),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    _compact = bounds.maxWidth < Workspace.breakpoint;
+                    return Workspace(
+                      availableWidth: bounds.maxWidth,
+                      sidebar: sidebar,
+                      showSidebar:
+                          sidebar != null &&
+                          !_collapsed &&
+                          (!_compact || !_showDetail),
+                      detail: Navigator(
+                        key: _pages,
+                        onGenerateRoute: (_) => MaterialPageRoute(
+                          builder: (_) => NoteEditor(
+                            notes: _notes,
+                            focus: _editor,
+                            onNew: _openNote,
+                            onShowList: () => _select(_Section.notes),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
 
-            trailing: Expanded(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: IconButton(
-                    tooltip: 'Выйти',
-                    icon: const Icon(Icons.logout),
-                    onPressed: _logout,
+  Widget _rail() {
+    return SizedBox(
+      width: 56,
+      child: Panel(
+        child: LayoutBuilder(
+          builder: (_, bounds) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: bounds.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      for (final s in _Section.values)
+                        if (s != _Section.profile) _destination(s),
+                    ],
                   ),
-                ),
+                  Column(
+                    children: [
+                      _themePicker(),
+                      _destination(_Section.profile),
+                      IconButton(
+                        tooltip: 'Выйти (Alt+0)',
+                        icon: const Icon(Icons.logout, size: 21),
+                        onPressed: _logout,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: _section()),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _destination(_Section section) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = section == _selected && !_collapsed;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Semantics(
+        selected: selected,
+        child: IconButton(
+          tooltip: '${section.label} (Alt+${section.index + 1})',
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(42),
+            backgroundColor: selected ? colors.primaryContainer : null,
+            foregroundColor: selected
+                ? colors.primary
+                : colors.onSurfaceVariant,
+          ),
+          icon: Icon(section.icon, size: 23),
+          onPressed: () => _select(section),
+        ),
+      ),
+    );
+  }
+
+  Widget _themePicker() {
+    const modes = {
+      ThemeMode.system: ('Как в системе', Icons.brightness_auto_outlined),
+      ThemeMode.light: ('Светлая', Icons.light_mode_outlined),
+      ThemeMode.dark: ('Тёмная', Icons.dark_mode_outlined),
+    };
+    return PopupMenuButton<ThemeMode>(
+      key: _themeMenu,
+      tooltip: 'Тема оформления (Alt+T)',
+      icon: const Icon(Icons.palette_outlined, size: 22),
+      offset: const Offset(48, 0),
+      onSelected: widget.onThemeChanged,
+      itemBuilder: (_) => [
+        for (final entry in modes.entries)
+          PopupMenuItem(
+            value: entry.key,
+            child: Row(
+              children: [
+                Icon(entry.value.$2, size: 20),
+                const SizedBox(width: 12),
+                Text(entry.value.$1),
+                const Spacer(),
+                if (widget.themeMode == entry.key)
+                  const Icon(Icons.check, size: 18),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
