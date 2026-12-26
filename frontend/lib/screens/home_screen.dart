@@ -6,7 +6,6 @@ import '../api.dart';
 import '../dates.dart';
 import '../widgets/avatar.dart';
 
-// HomeScreen — личный кабинет: профиль, аккаунт, сессии.
 class HomeScreen extends StatefulWidget {
   final Api api;
   final VoidCallback onLoggedOut;
@@ -20,7 +19,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _account;
   Map<String, dynamic>? _profile;
   List<dynamic> _sessions = [];
-  Map<String, dynamic>? _storage; // занятое место: used и quota в байтах
+  Map<String, dynamic>? _storage;
 
   final _name = TextEditingController();
   final _bio = TextEditingController();
@@ -34,7 +33,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _load();
   }
 
-  // загружаем аккаунт, профиль и сессии
   Future<void> _load() async {
     await _run(() async {
       final account = await widget.api.me();
@@ -53,7 +51,6 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // выполняет действие; ошибку показывает внизу, при 401 возвращает на вход
   Future<void> _run(Future<void> Function() action, {String? done}) async {
     try {
       await action();
@@ -82,11 +79,9 @@ class _HomeScreenState extends State<HomeScreen> {
     done: 'Профиль сохранён',
   );
 
-  // выбрать картинку и поставить её аватаром
   Future<void> _setAvatar() async {
     final file = await FilePicker.pickFile();
 
-    // окно закрыли, ничего не выбрав
     if (file == null) return;
 
     await _run(() async {
@@ -122,7 +117,6 @@ class _HomeScreenState extends State<HomeScreen> {
   });
 
   Future<void> _deleteAccount() async {
-    // спрашиваем подтверждение
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -166,7 +160,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _section('Профиль', [
-                    // аватар: загрузить картинку или убрать
                     Row(
                       children: [
                         Avatar(api: widget.api, profile: _profile, radius: 32),
@@ -195,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     _button('Сохранить профиль', _saveProfile),
                   ]),
-                  // занятое место: все мои файлы в сообщениях и аватар
+
                   if (_storage != null)
                     _section('Место для файлов', [
                       LinearProgressIndicator(
@@ -296,7 +289,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // карточка с заголовком
   Widget _section(String title, List<Widget> children) {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
@@ -324,7 +316,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // байты → "230 КБ", "12.5 МБ", "1.0 ГБ"
   String _size(int bytes) {
     if (bytes < 1 << 20) return '${(bytes / 1024).round()} КБ';
     if (bytes < 1 << 30) return '${(bytes / (1 << 20)).toStringAsFixed(1)} МБ';

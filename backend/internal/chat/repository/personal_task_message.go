@@ -15,7 +15,7 @@ func NewPersonalTaskMessageRepo(db *sql.DB) *PersonalTaskMessageRepo {
 }
 
 func (r *PersonalTaskMessageRepo) Create(m *models.PersonalTaskMessage) error {
-	// вставляем сообщение, получаем id и время отправки
+
 	return r.db.QueryRow(
 		`INSERT INTO personal_task_messages (task_id, author_id, text, file_id)
 		 VALUES ($1, $2, $3, $4)
@@ -25,7 +25,7 @@ func (r *PersonalTaskMessageRepo) Create(m *models.PersonalTaskMessage) error {
 }
 
 func (r *PersonalTaskMessageRepo) GetByID(id int64) (*models.PersonalTaskMessage, error) {
-	// ищем сообщение по id и раскладываем колонки по полям
+
 	var m models.PersonalTaskMessage
 	err := r.db.QueryRow(
 		`SELECT id, task_id, author_id, text, file_id, created_at
@@ -38,12 +38,8 @@ func (r *PersonalTaskMessageRepo) GetByID(id int64) (*models.PersonalTaskMessage
 	return &m, nil
 }
 
-// Сообщения задачи по порядку отправки, не больше limit:
-//   - afterID > 0 — первые после afterID (новые);
-//   - иначе — последние до beforeID (0 — самые последние).
 func (r *PersonalTaskMessageRepo) List(taskID, afterID, beforeID int64, limit int) ([]*models.PersonalTaskMessage, error) {
-	// с afterID берём первые limit после него, иначе — последние limit;
-	// снаружи переворачиваем по порядку отправки
+
 	rows, err := r.db.Query(
 		`SELECT * FROM (
 		   SELECT id, task_id, author_id, text, file_id, created_at
@@ -57,7 +53,6 @@ func (r *PersonalTaskMessageRepo) List(taskID, afterID, beforeID int64, limit in
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в сообщение и добавляем в список
 	list := []*models.PersonalTaskMessage{}
 	for rows.Next() {
 		var m models.PersonalTaskMessage
@@ -71,10 +66,8 @@ func (r *PersonalTaskMessageRepo) List(taskID, afterID, beforeID int64, limit in
 	return list, rows.Err()
 }
 
-// Последнее сообщение каждой личной задачи, где писал authorID. Нужно списку «Сообщения».
-// В личной задаче пишет только её автор, поэтому это все его личные переписки.
 func (r *PersonalTaskMessageRepo) ListLast(authorID int64) ([]*models.PersonalTaskMessage, error) {
-	// DISTINCT ON оставляет по одной строке на задачу — самую новую
+
 	rows, err := r.db.Query(
 		`SELECT DISTINCT ON (task_id) id, task_id, author_id, text, file_id, created_at
 		 FROM personal_task_messages
@@ -86,7 +79,6 @@ func (r *PersonalTaskMessageRepo) ListLast(authorID int64) ([]*models.PersonalTa
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в сообщение и добавляем в список
 	list := []*models.PersonalTaskMessage{}
 	for rows.Next() {
 		var m models.PersonalTaskMessage

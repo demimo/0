@@ -1,15 +1,3 @@
-// Заполняет приложение тестовыми данными через API: пользователи с аватарами,
-// личные переписки, компании с участниками и ролями, задачи, личные задачи,
-// сообщения и файлы.
-//
-// Запуск из папки backend при поднятом docker compose:
-//
-//	go run ./cmd/seed
-//	go run ./cmd/seed -users 100 -companies 20 -tasks 500
-//
-// Пользователи: user1 … userN, пароль у всех password123.
-// Повторный запуск не ломается: уже созданные пользователи просто входят,
-// а компании, задачи и сообщения добавляются ещё раз.
 package main
 
 import (
@@ -32,10 +20,8 @@ import (
 	"time"
 )
 
-// адрес приложения — из APP_PORT в backend/.env
 var baseURL string
 
-// пароль всех тестовых пользователей
 const password = "password123"
 
 var (
@@ -49,7 +35,7 @@ var (
 )
 
 func main() {
-	// сколько чего создать
+
 	usersCount := flag.Int("users", 50, "сколько пользователей")
 	companiesCount := flag.Int("companies", 10, "сколько компаний")
 	membersCount := flag.Int("members", 20, "сколько участников в компании, включая владельца")
@@ -61,12 +47,8 @@ func main() {
 	directMessagesCount := flag.Int("direct-messages", 20, "сколько сообщений в каждой личной переписке")
 	flag.Parse()
 
-	// 127.0.0.1, а не localhost: localhost может уйти в IPv6,
-	// а прокси Docker Desktop на Windows по нему иногда не отвечает
 	baseURL = "http://127.0.0.1:" + envValue("APP_PORT")
 
-	// ждём сервер до 30 секунд: при запуске с нуля он может перезапуститься,
-	// пока база заканчивает первичную настройку
 	for attempt := 1; attempt <= 30; attempt++ {
 		resp, err := http.Get(baseURL + "/me")
 		if err == nil {
@@ -76,7 +58,6 @@ func main() {
 		time.Sleep(time.Second)
 	}
 
-	// пользователи; у каждого второго — аватар
 	log.Printf("пользователи: %d", *usersCount)
 	users := []*client{}
 	for i := 1; i <= *usersCount; i++ {
@@ -87,7 +68,6 @@ func main() {
 		users = append(users, c)
 	}
 
-	// личные переписки: каждый пишет нескольким случайным людям, те отвечают
 	log.Printf("личные сообщения: каждый пишет %d людям", *directCount)
 	for _, c := range users {
 		for _, other := range rand.Perm(len(users))[:min(*directCount, len(users))] {
@@ -95,7 +75,7 @@ func main() {
 				continue
 			}
 			for i := 0; i < *directMessagesCount; i++ {
-				// по очереди: то я, то собеседник
+
 				from, to := c, users[other]
 				if i%2 == 1 {
 					from, to = to, from
@@ -105,7 +85,6 @@ func main() {
 		}
 	}
 
-	// личные задачи с перепиской в части из них
 	log.Printf("личные задачи: по %d у каждого", *personalCount)
 	for _, c := range users {
 		for i := 0; i < *personalCount; i++ {
@@ -120,7 +99,7 @@ func main() {
 	}
 
 	for n := 0; n < *companiesCount; n++ {
-		// компания; владелец — по очереди разные пользователи
+
 		owner := users[n%len(users)]
 		name := companies[n%len(companies)]
 		if n >= len(companies) {
@@ -130,7 +109,6 @@ func main() {
 		companyID := id(company)
 		log.Printf("компания %q: участники, задачи, сообщения", name)
 
-		// участники вступают по коду компании; каждый пятый — админ
 		members := []*client{owner}
 		for _, c := range rand.Perm(len(users)) {
 			if len(members) >= *membersCount {
@@ -146,7 +124,6 @@ func main() {
 			members = append(members, users[c])
 		}
 
-		// задачи компании
 		taskIDs := []int64{}
 		for i := 0; i < *tasksCount; i++ {
 			author := pick(members)
@@ -160,7 +137,6 @@ func main() {
 			taskIDs = append(taskIDs, id(task))
 		}
 
-		// переписка в первых задачах; иногда с картинкой
 		for _, taskID := range taskIDs[:min(20, len(taskIDs))] {
 			path := fmt.Sprintf("/company-tasks/%d/messages", taskID)
 			for i := 0; i < *taskMessagesCount; i++ {
@@ -168,7 +144,6 @@ func main() {
 			}
 		}
 
-		// общий чат компании
 		path := fmt.Sprintf("/companies/%d/messages", companyID)
 		for i := 0; i < *messagesCount; i++ {
 			send(pick(members), path, i)
@@ -178,7 +153,6 @@ func main() {
 	log.Printf("готово: войти можно как user1 … user%d, пароль %s", *usersCount, password)
 }
 
-// Регистрирует пользователя userN; уже есть — входит.
 func registerOrLogin(n int) *client {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -188,7 +162,6 @@ func registerOrLogin(n int) *client {
 	login := fmt.Sprintf("user%d", n)
 	name := fmt.Sprintf("%s %s", firstNames[n%len(firstNames)], lastNames[n%len(lastNames)])
 
-	// регистрируемся; логин занят — значит, пользователь остался с прошлого запуска
 	status, _ := c.request("POST", "/register", map[string]any{"login": login, "password": password, "display_name": name})
 	if status == http.StatusConflict {
 		c.do("POST", "/login", map[string]any{"login": login, "password": password})
@@ -196,12 +169,10 @@ func registerOrLogin(n int) *client {
 		log.Fatalf("регистрация %s: код %d", login, status)
 	}
 
-	// запоминаем id профиля — по нему пользователя назначают ответственным
 	c.profileID = id(c.do("GET", "/me/profile", nil))
 	return c
 }
 
-// Отправляет сообщение; каждое 25-е — с картинкой.
 func send(c *client, path string, i int) {
 	if i%25 == 24 {
 		c.upload("POST", path, pick(phrases), "картинка.png", "image/png", avatarPicture())
@@ -210,13 +181,11 @@ func send(c *client, path string, i int) {
 	c.do("POST", path, map[string]any{"text": pick(phrases)})
 }
 
-// client — пользователь API со своей кукой сессии.
 type client struct {
 	httpClient *http.Client
 	profileID  int64
 }
 
-// Отправляет JSON-запрос; ошибка — программа останавливается.
 func (c *client) do(method, path string, body any) map[string]any {
 	status, result := c.request(method, path, body)
 	if status >= 400 {
@@ -225,9 +194,8 @@ func (c *client) do(method, path string, body any) map[string]any {
 	return result
 }
 
-// Отправляет JSON-запрос и возвращает код и тело ответа.
 func (c *client) request(method, path string, body any) (int, map[string]any) {
-	// собираем тело запроса
+
 	var reader io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -239,9 +207,8 @@ func (c *client) request(method, path string, body any) (int, map[string]any) {
 	return c.send(req)
 }
 
-// Отправляет форму с полем text и файлом; ошибка — программа останавливается.
 func (c *client) upload(method, path, text, fileName, contentType string, content []byte) {
-	// собираем форму: поле text и поле file
+
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	form.WriteField("text", text)
@@ -261,7 +228,6 @@ func (c *client) upload(method, path, text, fileName, contentType string, conten
 	}
 }
 
-// Отправляет запрос от имени пользователя и разбирает ответ.
 func (c *client) send(req *http.Request) (int, map[string]any) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -269,13 +235,11 @@ func (c *client) send(req *http.Request) (int, map[string]any) {
 	}
 	defer resp.Body.Close()
 
-	// разбираем тело; списки нам не нужны
 	result := map[string]any{}
 	json.NewDecoder(resp.Body).Decode(&result)
 	return resp.StatusCode, result
 }
 
-// Картинка 64×64 случайного цвета.
 func avatarPicture() []byte {
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
 	fill := color.RGBA{uint8(rand.Intn(200)), uint8(rand.Intn(200)), uint8(rand.Intn(200)), 255}
@@ -290,29 +254,24 @@ func avatarPicture() []byte {
 	return buf.Bytes()
 }
 
-// Название задачи из случайных слов.
 func taskTitle() string {
 	return pick(verbs) + " " + pick(objects)
 }
 
-// Случайный элемент списка.
 func pick[T any](list []T) T {
 	return list[rand.Intn(len(list))]
 }
 
-// id из ответа сервера.
 func id(body map[string]any) int64 {
 	return int64(body["id"].(float64))
 }
 
-// Читает настройку из backend/.env.
 func envValue(key string) string {
 	data, err := os.ReadFile(".env")
 	if err != nil {
 		log.Fatal("нет backend/.env — запускайте из папки backend")
 	}
 
-	// ищем строку КЛЮЧ=...
 	for _, line := range strings.Split(string(data), "\n") {
 		value, found := strings.CutPrefix(strings.TrimSpace(line), key+"=")
 		if found {

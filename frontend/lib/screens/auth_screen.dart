@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 
-// AuthScreen — вход и регистрация на одном экране, переключаются кнопкой.
 class AuthScreen extends StatefulWidget {
   final Api api;
   final VoidCallback onLoggedIn;
@@ -27,7 +26,6 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
     });
 
-    // вызываем вход или регистрацию
     try {
       if (_isRegister) {
         await widget.api.register(_login.text, _password.text, _name.text);
@@ -71,7 +69,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   decoration: const InputDecoration(labelText: 'Пароль'),
                   onSubmitted: (_) => _submit(),
                 ),
-                // имя нужно только при регистрации
+
                 if (_isRegister) ...[
                   const SizedBox(height: 12),
                   TextField(

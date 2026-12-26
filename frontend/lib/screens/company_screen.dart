@@ -8,11 +8,6 @@ import '../widgets/new_task_dialog.dart';
 import 'task_screen.dart';
 import 'tasks_screen.dart';
 
-// CompanyScreen — одна компания, разделы во вкладках:
-//   - Задачи: список задач компании и создание новой;
-//   - Участники: список, добавление по коду пользователя, роли, удаление;
-//   - Настройки: название, код компании, выход или удаление компании.
-// Кнопки показываются по роли, но права всё равно проверяет сервер.
 class CompanyScreen extends StatefulWidget {
   final Api api;
   final int companyId;
@@ -26,9 +21,9 @@ class _CompanyScreenState extends State<CompanyScreen> {
   Map<String, dynamic>? _company;
   List<dynamic> _members = [];
   List<dynamic> _tasks = [];
-  bool _loadingMore = false; // идёт загрузка следующей порции задач
-  bool _tasksEnd = false; // задач больше нет
-  Map<int, Map<String, dynamic>> _profiles = {}; // профиль участника по id
+  bool _loadingMore = false;
+  bool _tasksEnd = false;
+  Map<int, Map<String, dynamic>> _profiles = {};
   int? _myProfileId;
 
   final _name = TextEditingController();
@@ -40,7 +35,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     _load();
   }
 
-  // моя роль в компании
   String get _myRole {
     for (final m in _members) {
       if (m['profile_id'] == _myProfileId) return m['role'];
@@ -51,7 +45,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
   bool get _isOwner => _myRole == 'owner';
   bool get _isAdmin => _myRole == 'owner' || _myRole == 'admin';
 
-  // загружаем компанию, участников, их профили и первую порцию задач
   Future<void> _load() async {
     await _run(() async {
       final me = await widget.api.myProfile();
@@ -59,7 +52,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
       final members = await widget.api.members(widget.companyId);
       final tasks = await widget.api.companyTasks(widget.companyId);
 
-      // имена и аватары участников — одним запросом
       final profiles = await widget.api.profiles(
         members.map((m) => m['profile_id'] as int),
       );
@@ -76,7 +68,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     });
   }
 
-  // догружаем следующую порцию задач — старше последней полученной
   Future<void> _loadMoreTasks() async {
     if (_loadingMore || _tasksEnd || _tasks.isEmpty) return;
     _loadingMore = true;
@@ -87,7 +78,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
         beforeId: _tasks.last['id'] as int,
       );
 
-      // больше задач нет — больше не спрашиваем
       if (more.isEmpty) {
         _tasksEnd = true;
         return;
@@ -98,11 +88,9 @@ class _CompanyScreenState extends State<CompanyScreen> {
     _loadingMore = false;
   }
 
-  // имя участника по id профиля
   String _nameOf(int profileId) =>
       _profiles[profileId]?['display_name'] as String? ?? '—';
 
-  // выполняет действие; ошибку показывает внизу
   Future<void> _run(Future<void> Function() action, {String? done}) async {
     try {
       await action();
@@ -119,7 +107,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // спрашивает подтверждение
   Future<bool> _confirm(String title, String text) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -141,9 +128,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     return ok == true;
   }
 
-  // ---------- задачи ----------
-
-  // открывает задачу; после возврата всё обновляется
   Future<void> _openTask(int taskId) async {
     await Navigator.push(
       context,
@@ -180,8 +164,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
       if (mounted) await _load();
     }, done: 'Задача создана');
   }
-
-  // ---------- участники ----------
 
   Future<void> _addByUserCode() => _run(() async {
     await widget.api.addMemberByUserCode(
@@ -222,8 +204,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
       await _load();
     }, done: 'Владение передано');
   }
-
-  // ---------- настройки ----------
 
   Future<void> _rename() => _run(() async {
     await widget.api.renameCompany(widget.companyId, _name.text);
@@ -278,7 +258,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
       );
     }
 
-    // «Настройки» видят только владелец и админ
     return DefaultTabController(
       length: _isAdmin ? 5 : 4,
       child: Scaffold(
@@ -298,7 +277,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
           children: [
             _homeTab(),
             _tasksTab(),
-            // общий чат компании для всех участников
+
             ChatView(
               path: widget.api.companyMessagesPath(widget.companyId),
               api: widget.api,
@@ -313,7 +292,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     );
   }
 
-  // вкладка «Главная»: публичная информация о компании для всех участников и выход
   Widget _homeTab() {
     return _page([
       _section('О компании', [
@@ -326,7 +304,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
         Text('Ваша роль: ${_roleName(_myRole)}'),
       ]),
       const SizedBox(height: 16),
-      // владелец выйти не может — сначала передаёт владение
+
       if (_isOwner)
         const Text(
           'Чтобы выйти из компании, сначала передайте владение другому участнику во вкладке «Участники».',
@@ -339,7 +317,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     ]);
   }
 
-  // вкладка «Задачи»: список и кнопка создания
   Widget _tasksTab() {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -347,7 +324,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Новая задача'),
       ),
-      // долистали почти до конца — догружаем следующую порцию задач
+
       body: NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.extentAfter < 300) _loadMoreTasks();
@@ -374,17 +351,16 @@ class _CompanyScreenState extends State<CompanyScreen> {
                 onTap: () => _openTask(t['id']),
               ),
             ),
-          const SizedBox(height: 80), // место под кнопку «Новая задача»
+          const SizedBox(height: 80),
         ]),
       ),
     );
   }
 
-  // вкладка «Участники»: список и добавление
   Widget _membersTab() {
     return _page([
       _section('Участники', [for (final m in _members) _memberTile(m)]),
-      // добавлять по коду пользователя — владелец и админ
+
       if (_isAdmin)
         _section('Добавить по коду пользователя', [
           TextField(
@@ -398,11 +374,8 @@ class _CompanyScreenState extends State<CompanyScreen> {
     ]);
   }
 
-  // вкладка «Настройки» — только для владельца и админа:
-  // название (меняет владелец), код компании, удаление компании (владелец)
   Widget _settingsTab() {
     return _page([
-      // переименовать — только владелец
       if (_isOwner)
         _section('Название', [
           TextField(
@@ -411,7 +384,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
           ),
           _button('Переименовать', _rename),
         ]),
-      // код компании — владелец и админ
+
       _section('Код компании', [
         const Text('Передайте его, чтобы человек вступил сам.'),
         const SizedBox(height: 8),
@@ -435,7 +408,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
         ),
         _button('Выдать новый код', _regenerateJoinCode),
       ]),
-      // удалить компанию — только владелец
+
       if (_isOwner) ...[
         const SizedBox(height: 16),
         OutlinedButton(
@@ -449,13 +422,11 @@ class _CompanyScreenState extends State<CompanyScreen> {
     ]);
   }
 
-  // строка участника: имя, роль и доступные действия
   Widget _memberTile(Map<String, dynamic> m) {
     final profileId = m['profile_id'] as int;
     final role = m['role'] as String;
     final isMe = profileId == _myProfileId;
 
-    // действия с владельцем и с собой недоступны
     final canManage = !isMe && role != 'owner';
 
     return ListTile(
@@ -466,7 +437,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
       trailing: Wrap(
         spacing: 4,
         children: [
-          // сменить роль — только владелец
           if (_isOwner && canManage)
             TextButton(
               onPressed: () =>
@@ -475,13 +445,13 @@ class _CompanyScreenState extends State<CompanyScreen> {
                 role == 'admin' ? 'Сделать участником' : 'Сделать админом',
               ),
             ),
-          // передать владение — отдельная кнопка, только владелец
+
           if (_isOwner && canManage)
             TextButton(
               onPressed: () => _transfer(profileId),
               child: const Text('Передать владение'),
             ),
-          // удалить — владелец и админ
+
           if (_isAdmin && canManage)
             IconButton(
               tooltip: 'Удалить из компании',
@@ -501,7 +471,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     };
   }
 
-  // страница вкладки: колонка по центру с ограниченной шириной
   Widget _page(List<Widget> children) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -519,7 +488,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
     );
   }
 
-  // карточка с заголовком
   Widget _section(String title, List<Widget> children) {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),

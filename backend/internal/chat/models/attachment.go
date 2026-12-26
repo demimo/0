@@ -2,7 +2,6 @@ package models
 
 import filemodels "backend/internal/file/models"
 
-// Attachment содержит ссылку на файл. Остальные поля нужны только для ответа API.
 type Attachment struct {
 	FileID   *int64 `json:"-"`
 	FileName string `json:"file_name,omitempty"`

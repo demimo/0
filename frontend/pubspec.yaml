@@ -65,7 +65,7 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # настройки (API_URL); приложение читает .env само при запуске
+  # настройки (BACKEND_API_URL); приложение читает .env само при запуске
   assets:
     - .env
 

@@ -12,7 +12,6 @@ String formatDate(String iso) => _date.format(DateTime.parse(iso).toLocal());
 String formatDateTime(String iso) =>
     _dateTime.format(DateTime.parse(iso).toLocal());
 
-// Сегодня показываем только время. Для прошлых дней в списке чатов достаточно даты.
 String formatMessageTime(String? iso, {bool inChatList = false}) {
   if (iso == null) return '';
   final date = DateTime.parse(iso).toLocal();

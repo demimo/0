@@ -7,7 +7,6 @@ import (
 	"backend/internal/file/models"
 )
 
-// Usage возвращает занятое место и квоту профиля в байтах.
 func (s *FileService) Usage(authorID int64) (used, quota int64, err error) {
 	used, err = s.fileRepo.Usage(authorID)
 	return used, s.quota, err
@@ -31,7 +30,7 @@ func (s *FileService) Save(authorID int64, upload models.Upload) (*models.File, 
 		return s.storage.Put(upload.Reader, upload.Size, upload.Type)
 	})
 	if err != nil {
-		// Байты уже загружены, но запись в БД не удалась.
+
 		if file.Key != "" {
 			err = errors.Join(err, s.storage.Delete(file.Key))
 		}
@@ -48,7 +47,6 @@ func (s *FileService) ListByIDs(ids []int64) (map[int64]*models.File, error) {
 	return s.fileRepo.ListByIDs(ids)
 }
 
-// Open возвращает метаданные и поток для чтения. Вызывающий закрывает поток.
 func (s *FileService) Open(id int64) (*models.File, io.ReadCloser, error) {
 	file, err := s.GetByID(id)
 	if err != nil {
@@ -61,8 +59,6 @@ func (s *FileService) Open(id int64) (*models.File, io.ReadCloser, error) {
 	return file, reader, nil
 }
 
-// Delete удаляет файлы, на которые больше нет ссылок. Если хранилище недоступно,
-// запись с ключом останется в БД для повторной попытки при следующей чистке.
 func (s *FileService) Delete(ids []int64) error {
 	files, err := s.ListByIDs(ids)
 	if err != nil {

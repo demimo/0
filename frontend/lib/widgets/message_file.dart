@@ -7,14 +7,9 @@ import 'package:web/web.dart' as web;
 import '../api.dart';
 import '../file_type.dart';
 
-// MessageFile — файл в сообщении: картинка показывается сразу и открывается
-// на весь экран по нажатию, видео и остальные файлы — карточкой с кнопкой «Скачать».
-//
-// Файл скачивается через api, а не обычной ссылкой: браузер должен
-// отправить куку сессии, иначе сервер не отдаст файл.
 class MessageFile extends StatefulWidget {
   final Api api;
-  final String path; // адрес переписки, например /companies/5/messages
+  final String path;
   final Map<String, dynamic> message;
 
   const MessageFile({
@@ -28,17 +23,16 @@ class MessageFile extends StatefulWidget {
   State<MessageFile> createState() => _MessageFileState();
 }
 
-// уже скачанные картинки: адрес переписки/id сообщения → загрузка
 final Map<String, Future<Uint8List>> _loaded = {};
 
 class _MessageFileState extends State<MessageFile> {
-  Future<Uint8List>? _image; // загрузка картинки; у остальных файлов — null
+  Future<Uint8List>? _image;
 
   String get _name => widget.message['file_name'] as String;
   String get _type => widget.message['file_type'] as String? ?? '';
   int get _size => widget.message['file_size'] as int? ?? 0;
 
-    @override
+  @override
   void initState() {
     super.initState();
     _loadImage();
@@ -47,17 +41,13 @@ class _MessageFileState extends State<MessageFile> {
   @override
   void didUpdateWidget(covariant MessageFile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // виджет переиспользован для другого сообщения (нет ключа в списке) —
-    // перезагружаем картинку под новое сообщение
+
     if (oldWidget.path != widget.path ||
         oldWidget.message['id'] != widget.message['id']) {
       _loadImage();
     }
   }
 
-  // картинку загружаем сразу, чтобы показать её в сообщении.
-  // Список строит только видимые сообщения: при прокрутке назад этот виджет
-  // создаётся заново, поэтому скачанное храним в _loaded и не качаем повторно
   void _loadImage() {
     if (canPreviewImage(_type)) {
       final key = '${widget.path}/${widget.message['id']}';
@@ -70,7 +60,6 @@ class _MessageFileState extends State<MessageFile> {
     }
   }
 
-  // скачивает файл и отдаёт его браузеру как обычную загрузку
   Future<void> _download() async {
     try {
       final bytes = await widget.api.messageFile(
@@ -78,7 +67,6 @@ class _MessageFileState extends State<MessageFile> {
         widget.message['id'],
       );
 
-      // кладём байты в blob и «нажимаем» на невидимую ссылку со скачиванием
       final blob = web.Blob(
         [bytes.toJS].toJS,
         web.BlobPropertyBag(type: _type),
@@ -97,8 +85,6 @@ class _MessageFileState extends State<MessageFile> {
     }
   }
 
-  // просмотр картинки на весь экран: колесом мыши или двумя пальцами —
-  // увеличить, перетаскиванием — двигать; Esc или крестик — закрыть
   void _openViewer(Uint8List bytes) {
     showDialog(
       context: context,
@@ -107,14 +93,13 @@ class _MessageFileState extends State<MessageFile> {
         backgroundColor: Colors.transparent,
         child: Stack(
           children: [
-            // сама картинка
             Positioned.fill(
               child: InteractiveViewer(
                 maxScale: 8,
                 child: Center(child: Image.memory(bytes)),
               ),
             ),
-            // сверху справа: скачать и закрыть
+
             Positioned(
               top: 16,
               right: 16,
@@ -140,7 +125,6 @@ class _MessageFileState extends State<MessageFile> {
     );
   }
 
-  // 1536000 → "1,5 МБ"
   String _sizeText() {
     if (_size < 1024) return '$_size Б';
     if (_size < 1024 * 1024) return '${(_size / 1024).toStringAsFixed(0)} КБ';
@@ -150,9 +134,6 @@ class _MessageFileState extends State<MessageFile> {
 
   @override
   Widget build(BuildContext context) {
-    // картинка — прямо в сообщении. Место под неё всегда одного размера:
-    // и пока грузится, и после. Иначе сообщение «вырастает» уже на экране,
-    // переписка сдвигается и прокрутка дёргается.
     if (_image != null) {
       return SizedBox(
         width: 320,
@@ -160,15 +141,12 @@ class _MessageFileState extends State<MessageFile> {
         child: FutureBuilder<Uint8List>(
           future: _image,
           builder: (context, snapshot) {
-            // загружается
             if (snapshot.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
 
-            // не загрузилась — показываем карточкой, как обычный файл
             if (snapshot.hasError) return Center(child: _fileCard());
 
-            // по нажатию — просмотр на весь экран; скачать можно оттуда
             return InkWell(
               onTap: () => _openViewer(snapshot.data!),
               child: ClipRRect(
@@ -176,7 +154,7 @@ class _MessageFileState extends State<MessageFile> {
                 child: Image.memory(
                   snapshot.data!,
                   fit: BoxFit.contain,
-                  // декодируем под размер места, а не в полном разрешении
+
                   cacheHeight: 480,
                 ),
               ),
@@ -186,11 +164,9 @@ class _MessageFileState extends State<MessageFile> {
       );
     }
 
-    // видео и остальные файлы — карточкой
     return _fileCard();
   }
 
-  // карточка файла: значок, имя, размер, «Скачать»
   Widget _fileCard() {
     final icon = _type.startsWith('video/')
         ? Icons.movie_outlined

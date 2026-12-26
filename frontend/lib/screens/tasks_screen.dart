@@ -5,7 +5,6 @@ import '../widgets/avatar.dart';
 import '../widgets/new_task_dialog.dart';
 import 'task_screen.dart';
 
-// TasksScreen — задачи. Сверху выбирается, чьи задачи смотреть: личные или одной из компаний.
 class TasksScreen extends StatefulWidget {
   final Api api;
   const TasksScreen({super.key, required this.api});
@@ -16,13 +15,13 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen> {
   List<dynamic> _companies = [];
-  int _selected = 0; // 0 — личные задачи, иначе id компании
+  int _selected = 0;
   List<dynamic> _tasks = [];
-  List<dynamic> _members = []; // участники выбранной компании; у личных — пусто
-  Map<int, Map<String, dynamic>> _profiles = {}; // профиль участника по id
+  List<dynamic> _members = [];
+  Map<int, Map<String, dynamic>> _profiles = {};
   bool _loading = true;
-  bool _loadingMore = false; // идёт загрузка следующей порции задач
-  bool _tasksEnd = false; // задач больше нет
+  bool _loadingMore = false;
+  bool _tasksEnd = false;
 
   bool get _personal => _selected == 0;
 
@@ -32,7 +31,6 @@ class _TasksScreenState extends State<TasksScreen> {
     _loadCompanies();
   }
 
-  // загружаем мои компании и сразу показываем личные задачи
   Future<void> _loadCompanies() async {
     await _run(() async {
       final companies = await widget.api.myCompanies();
@@ -42,10 +40,8 @@ class _TasksScreenState extends State<TasksScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  // загружаем задачи выбранного: личные или компании вместе с её участниками
   Future<void> _select(int selected) async {
     await _run(() async {
-      // личные задачи
       if (selected == 0) {
         final tasks = await widget.api.personalTasks();
         setState(() {
@@ -58,11 +54,9 @@ class _TasksScreenState extends State<TasksScreen> {
         return;
       }
 
-      // задачи компании и её участники
       final tasks = await widget.api.companyTasks(selected);
       final members = await widget.api.members(selected);
 
-      // имена и аватары участников — одним запросом
       final profiles = await widget.api.profiles(
         members.map((m) => m['profile_id'] as int),
       );
@@ -77,7 +71,6 @@ class _TasksScreenState extends State<TasksScreen> {
     });
   }
 
-  // догружаем следующую порцию задач — старше последней полученной
   Future<void> _loadMore() async {
     if (_loadingMore || _tasksEnd || _tasks.isEmpty) return;
     _loadingMore = true;
@@ -88,7 +81,6 @@ class _TasksScreenState extends State<TasksScreen> {
           ? await widget.api.personalTasks(beforeId: beforeId)
           : await widget.api.companyTasks(_selected, beforeId: beforeId);
 
-      // больше задач нет — больше не спрашиваем
       if (more.isEmpty) {
         _tasksEnd = true;
         return;
@@ -99,11 +91,9 @@ class _TasksScreenState extends State<TasksScreen> {
     _loadingMore = false;
   }
 
-  // имя участника по id профиля
   String _name(int profileId) =>
       _profiles[profileId]?['display_name'] as String? ?? '—';
 
-  // выполняет действие; ошибку показывает внизу
   Future<void> _run(Future<void> Function() action) async {
     try {
       await action();
@@ -119,7 +109,6 @@ class _TasksScreenState extends State<TasksScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // открывает задачу; после возврата список обновляется
   Future<void> _openTask(int taskId) async {
     await Navigator.push(
       context,
@@ -180,7 +169,7 @@ class _TasksScreenState extends State<TasksScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Новая задача'),
       ),
-      // долистали почти до конца — догружаем следующую порцию задач
+
       body: NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.extentAfter < 300) _loadMore();
@@ -195,7 +184,6 @@ class _TasksScreenState extends State<TasksScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // чьи задачи смотреть: личные или компании
                     DropdownButtonFormField<int>(
                       initialValue: _selected,
                       decoration: const InputDecoration(labelText: 'Задачи'),
@@ -221,7 +209,6 @@ class _TasksScreenState extends State<TasksScreen> {
                     for (final t in _tasks)
                       Card(
                         child: ListTile(
-                          // у личной задачи людей не показываем — это всегда вы
                           leading: _personal
                               ? null
                               : Avatar(
@@ -238,9 +225,7 @@ class _TasksScreenState extends State<TasksScreen> {
                           onTap: () => _openTask(t['id']),
                         ),
                       ),
-                    const SizedBox(
-                      height: 80,
-                    ), // место под кнопку «Новая задача»
+                    const SizedBox(height: 80),
                   ],
                 ),
               ),
@@ -252,7 +237,6 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 }
 
-// statusName — подпись статуса задачи для экрана.
 String statusName(String status) {
   return switch (status) {
     'new' => 'Новая',

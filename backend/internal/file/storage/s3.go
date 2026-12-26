@@ -1,9 +1,5 @@
 package storage
 
-// Байты файлов в S3-хранилище: локально SeaweedFS в Docker, на сервере — S3 Beget.
-// Библиотека minio-go — обычный S3-клиент, с MinIO-сервером она не связана.
-// Код один и тот же, отличаются только адрес и ключи в настройках.
-
 import (
 	"context"
 	"crypto/rand"
@@ -16,16 +12,13 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// S3 — бакет в S3-хранилище.
 type S3 struct {
 	client *minio.Client
 	bucket string
 }
 
-// Подключается к хранилищу и создаёт бакет, если его ещё нет.
-// Хранилище может стартовать чуть позже приложения, поэтому пробуем до 30 секунд.
 func NewS3(endpoint, accessKey, secretKey, bucket string, useSSL bool) *S3 {
-	// подключаемся к хранилищу
+
 	client, err := minio.New(endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure: useSSL,
@@ -34,7 +27,6 @@ func NewS3(endpoint, accessKey, secretKey, bucket string, useSSL bool) *S3 {
 		log.Fatal(err)
 	}
 
-	// ждём хранилище и создаём бакет
 	for attempt := 1; attempt <= 30; attempt++ {
 		err = createBucket(client, bucket)
 		if err == nil {
@@ -47,11 +39,9 @@ func NewS3(endpoint, accessKey, secretKey, bucket string, useSSL bool) *S3 {
 	return nil
 }
 
-// Создаёт бакет, если его нет.
 func createBucket(client *minio.Client, bucket string) error {
 	ctx := context.Background()
 
-	// бакет уже есть — ничего не делаем
 	exists, err := client.BucketExists(ctx, bucket)
 	if err != nil {
 		return err
@@ -63,10 +53,8 @@ func createBucket(client *minio.Client, bucket string) error {
 	return client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{})
 }
 
-// Сохраняет байты из reader и возвращает ключ — имя в хранилище.
-// Ключ случайный: имена файлов у разных людей совпадают.
 func (s *S3) Put(reader io.Reader, size int64, contentType string) (string, error) {
-	// генерируем случайный ключ
+
 	b := make([]byte, 16)
 	_, err := rand.Read(b)
 	if err != nil {
@@ -74,7 +62,6 @@ func (s *S3) Put(reader io.Reader, size int64, contentType string) (string, erro
 	}
 	key := hex.EncodeToString(b)
 
-	// загружаем файл в хранилище
 	_, err = s.client.PutObject(context.Background(), s.bucket, key, reader, size, minio.PutObjectOptions{
 		ContentType: contentType,
 	})
@@ -85,12 +72,10 @@ func (s *S3) Put(reader io.Reader, size int64, contentType string) (string, erro
 	return key, nil
 }
 
-// Открывает файл по ключу для чтения. Закрыть после чтения обязательно.
 func (s *S3) Get(key string) (io.ReadCloser, error) {
 	return s.client.GetObject(context.Background(), s.bucket, key, minio.GetObjectOptions{})
 }
 
-// Удаляет объект по ключу. Отсутствующий объект уже считается удалённым.
 func (s *S3) Delete(key string) error {
 	return s.client.RemoveObject(context.Background(), s.bucket, key, minio.RemoveObjectOptions{})
 }

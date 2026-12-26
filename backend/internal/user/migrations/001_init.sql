@@ -1,7 +1,7 @@
--- таблицы модуля user лежат в своей схеме
+
 -- +goose Up
 CREATE SCHEMA users;
--- LOCAL: схема по умолчанию только внутри этой миграции
+
 SET LOCAL search_path TO users;
 
 CREATE TABLE accounts (
@@ -16,8 +16,8 @@ CREATE TABLE profiles (
     id           BIGSERIAL PRIMARY KEY,
     account_id   BIGINT      NOT NULL UNIQUE REFERENCES accounts (id) ON DELETE CASCADE,
     display_name TEXT        NOT NULL,
-    -- картинка аватара из platform/files; нет аватара — пусто.
-    -- Старый аватар после замены удалит фоновая чистка (internal/cleanup)
+
+
     avatar_file_id BIGINT,
     bio          TEXT        NOT NULL DEFAULT '',
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()

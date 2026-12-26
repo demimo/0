@@ -27,8 +27,6 @@ func usage(db platform.RowQuerier, authorID int64) (int64, error) {
 	return used, err
 }
 
-// Create блокирует загрузки одного профиля до конца транзакции.
-// Сервис получает актуальный расход места и возвращает ключ загруженного файла.
 func (r *FileRepo) Create(file *models.File, store func(used int64) (string, error)) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -50,7 +48,6 @@ func (r *FileRepo) Create(file *models.File, store func(used int64) (string, err
 	}
 	file.Key = key
 
-	// Отсчёт времени на привязку начинается после загрузки, даже если она была долгой.
 	err = tx.QueryRow(
 		`INSERT INTO files (key, name, type, size, author_id, created_at)
 		 VALUES ($1, $2, $3, $4, $5, clock_timestamp())
@@ -75,7 +72,6 @@ func (r *FileRepo) GetByID(id int64) (*models.File, error) {
 	return &file, nil
 }
 
-// ListByIDs получает метаданные одним запросом. Удалённых файлов в результате нет.
 func (r *FileRepo) ListByIDs(ids []int64) (map[int64]*models.File, error) {
 	files := make(map[int64]*models.File, len(ids))
 	if len(ids) == 0 {

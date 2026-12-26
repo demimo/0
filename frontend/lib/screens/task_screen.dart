@@ -6,15 +6,12 @@ import '../widgets/chat_view.dart';
 import 'company_screen.dart';
 import 'tasks_screen.dart';
 
-// TaskScreen — одна задача.
-// Менять могут постановщик, ответственный, владелец и админ; удалять — владелец и админ.
-// Кнопки показываются по правам, но права всё равно проверяет сервер.
 class TaskScreen extends StatefulWidget {
   final Api api;
-  final bool personal; // true — личная задача, false — задача компании
+  final bool personal;
   final int taskId;
-  final List<dynamic> members; // участники компании задачи; у личной — пусто
-  final Map<int, Map<String, dynamic>> profiles; // профиль участника по id
+  final List<dynamic> members;
+  final Map<int, Map<String, dynamic>> profiles;
   const TaskScreen({
     super.key,
     required this.api,
@@ -30,7 +27,7 @@ class TaskScreen extends StatefulWidget {
 
 class _TaskScreenState extends State<TaskScreen> {
   Map<String, dynamic>? _task;
-  String? _companyName; // название компании задачи; у личной — нет
+  String? _companyName;
   int? _myProfileId;
 
   final _title = TextEditingController();
@@ -42,7 +39,6 @@ class _TaskScreenState extends State<TaskScreen> {
     _load();
   }
 
-  // моя роль в компании задачи
   String get _myRole {
     for (final m in widget.members) {
       if (m['profile_id'] == _myProfileId) return m['role'];
@@ -50,10 +46,8 @@ class _TaskScreenState extends State<TaskScreen> {
     return 'member';
   }
 
-  // личная задача — видит и меняет только автор
   bool get _personal => widget.personal;
 
-  // менять могут постановщик, ответственный, владелец и админ; личную — автор
   bool get _canEdit {
     if (_task == null) return false;
     if (_task!['author_id'] == _myProfileId) return true;
@@ -63,11 +57,9 @@ class _TaskScreenState extends State<TaskScreen> {
     return false;
   }
 
-  // имя участника по id профиля
   String _name(int profileId) =>
       widget.profiles[profileId]?['display_name'] as String? ?? '—';
 
-  // строка с человеком задачи: аватар, имя и кем он приходится задаче
   Widget _person(int profileId, String role) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -77,13 +69,11 @@ class _TaskScreenState extends State<TaskScreen> {
     );
   }
 
-  // удалять могут владелец и админ; личную — автор
   bool get _canDelete {
     if (_personal) return true;
     return _myRole == 'owner' || _myRole == 'admin';
   }
 
-  // загружаем задачу, свой профиль и название компании задачи
   Future<void> _load() async {
     await _run(() async {
       final me = await widget.api.myProfile();
@@ -101,7 +91,6 @@ class _TaskScreenState extends State<TaskScreen> {
     });
   }
 
-  // открываем компанию задачи
   void _openCompany() {
     Navigator.push(
       context,
@@ -112,7 +101,6 @@ class _TaskScreenState extends State<TaskScreen> {
     );
   }
 
-  // выполняет действие; ошибку показывает внизу
   Future<void> _run(Future<void> Function() action, {String? done}) async {
     try {
       await action();
@@ -148,7 +136,6 @@ class _TaskScreenState extends State<TaskScreen> {
   }, done: 'Ответственный изменён');
 
   Future<void> _delete() async {
-    // спрашиваем подтверждение
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -185,7 +172,6 @@ class _TaskScreenState extends State<TaskScreen> {
       );
     }
 
-    // две вкладки: сама задача и переписка по ней
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -210,7 +196,6 @@ class _TaskScreenState extends State<TaskScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _section('Статус', [
-                          // менять статус — кнопками, смотреть — подписью
                           if (_canEdit)
                             SegmentedButton<String>(
                               segments: const [
@@ -233,10 +218,9 @@ class _TaskScreenState extends State<TaskScreen> {
                           else
                             Text(statusName(_task!['status'])),
                         ]),
-                        // у личной задачи людей и компании нет — это всегда вы
+
                         if (!_personal)
                           _section('Люди', [
-                            // компания задачи; нажатие открывает её
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: const CircleAvatar(
@@ -251,7 +235,6 @@ class _TaskScreenState extends State<TaskScreen> {
                             const SizedBox(height: 8),
                             if (_canEdit)
                               DropdownButtonFormField<int>(
-                                // key: после смены ответственного поле пересоздаётся с новым значением
                                 key: ValueKey(_task!['responsible_id']),
                                 initialValue: _task!['responsible_id'],
                                 decoration: const InputDecoration(
@@ -334,7 +317,7 @@ class _TaskScreenState extends State<TaskScreen> {
                 ),
               ],
             ),
-            // переписка в задаче
+
             ChatView(
               path: widget.api.taskMessagesPath(_personal, widget.taskId),
               api: widget.api,
@@ -347,7 +330,6 @@ class _TaskScreenState extends State<TaskScreen> {
     );
   }
 
-  // карточка с заголовком
   Widget _section(String title, List<Widget> children) {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),

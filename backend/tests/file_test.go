@@ -16,12 +16,9 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// Сколько файлов лежит в S3-хранилище.
-// Через API этого не видно, поэтому тест заглядывает в хранилище напрямую.
 func storedFiles(t *testing.T) int {
 	t.Helper()
 
-	// в .env адрес хранилища — для контейнера (s3:9000); снаружи тот же порт на 127.0.0.1
 	endpoint := envValue("S3_ENDPOINT")
 	_, port, _ := strings.Cut(endpoint, ":")
 	client, err := minio.New("127.0.0.1:"+port, &minio.Options{
@@ -31,7 +28,6 @@ func storedFiles(t *testing.T) int {
 		t.Fatal(err)
 	}
 
-	// считаем файлы в бакете
 	count := 0
 	for object := range client.ListObjects(context.Background(), envValue("S3_BUCKET"), minio.ListObjectsOptions{}) {
 		if object.Err != nil {
@@ -46,17 +42,14 @@ func TestDeleteCompanyRemovesFiles(t *testing.T) {
 	owner, _, author, worker, companyID := taskSetup(t)
 	taskID := createTask(t, author, worker, companyID)
 
-	// по файлу в чат компании и в её задачу
 	chat := fmt.Sprintf("/companies/%d/messages", companyID)
 	expect(t, "файл в чат", owner.sendFile(chat, "", "a.txt", "text/plain", []byte("a")), http.StatusCreated)
 	task := fmt.Sprintf("/company-tasks/%d/messages", taskID)
 	expect(t, "файл в задачу", worker.sendFile(task, "", "b.txt", "text/plain", []byte("b")), http.StatusCreated)
 
-	// удаляем компанию — оба файла должна убрать из хранилища фоновая чистка
 	before := storedFiles(t)
 	expect(t, "удаление компании", owner.do("DELETE", fmt.Sprintf("/companies/%d", companyID), nil), http.StatusNoContent)
 
-	// ждём чистку: файл удаляется не раньше, чем через два интервала CLEANUP_INTERVAL
 	interval, _ := time.ParseDuration(envValue("CLEANUP_INTERVAL"))
 	deadline := time.Now().Add(3*interval + 5*time.Second)
 	after := storedFiles(t)
@@ -69,17 +62,14 @@ func TestDeleteCompanyRemovesFiles(t *testing.T) {
 	}
 }
 
-// Отправляет сообщение с файлом формой multipart/form-data.
 func (c *client) sendFile(path, text, fileName, contentType string, content []byte) response {
 	c.t.Helper()
 	return c.upload("POST", path, text, fileName, contentType, content)
 }
 
-// Отправляет форму multipart/form-data с полями text и file указанным методом.
 func (c *client) upload(method, path, text, fileName, contentType string, content []byte) response {
 	c.t.Helper()
 
-	// собираем форму: поле text и поле file
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	form.WriteField("text", text)
@@ -91,14 +81,12 @@ func (c *client) upload(method, path, text, fileName, contentType string, conten
 	part.Write(content)
 	form.Close()
 
-	// отправляем с кукой сессии
 	req, _ := http.NewRequest(method, baseURL()+path, &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	req.AddCookie(&http.Cookie{Name: "session", Value: c.session})
 	return c.send(req)
 }
 
-// Скачивает файл: код ответа, тип и содержимое.
 func (c *client) download(path string) (int, string, []byte) {
 	c.t.Helper()
 
@@ -121,7 +109,6 @@ func TestCompanyChatFile(t *testing.T) {
 	messages := fmt.Sprintf("/companies/%d/messages", companyID)
 	picture := []byte("\x89PNG картинка")
 
-	// отправляем картинку без текста — так можно
 	sent := owner.sendFile(messages, "", "фото.png", "image/png", picture)
 	expect(t, "отправка файла", sent, http.StatusCreated)
 	if sent.body["file_name"] != "фото.png" || sent.body["file_type"] != "image/png" {
@@ -132,27 +119,23 @@ func TestCompanyChatFile(t *testing.T) {
 	}
 	filePath := fmt.Sprintf("%s/%d/file", messages, int64(sent.body["id"].(float64)))
 
-	// участник скачивает тот же файл
 	status, contentType, content := user.download(filePath)
 	if status != http.StatusOK || contentType != "image/png" || !bytes.Equal(content, picture) {
 		t.Fatalf("скачивание: код %d, тип %s, %d байт", status, contentType, len(content))
 	}
 
-	// посторонний скачать не может
 	stranger, _ := register(t)
 	status, _, _ = stranger.download(filePath)
 	if status != http.StatusForbidden {
 		t.Fatalf("посторонний: код %d, ожидали 403", status)
 	}
 
-	// у сообщения без файла скачивать нечего
 	text := owner.do("POST", messages, map[string]string{"text": "просто текст"})
 	status, _, _ = owner.download(fmt.Sprintf("%s/%d/file", messages, int64(text.body["id"].(float64))))
 	if status != http.StatusNotFound {
 		t.Fatalf("сообщение без файла: код %d, ожидали 404", status)
 	}
 
-	// пустое сообщение без файла по-прежнему нельзя
 	expect(t, "пустая форма", owner.sendFile(messages, "", "", "", nil), http.StatusBadRequest)
 }
 
@@ -161,7 +144,6 @@ func TestTaskChatFile(t *testing.T) {
 	taskID := createTask(t, author, worker, companyID)
 	messages := fmt.Sprintf("/company-tasks/%d/messages", taskID)
 
-	// документ с текстом в задаче компании
 	sent := worker.sendFile(messages, "отчёт готов", "отчёт.pdf", "application/pdf", []byte("%PDF"))
 	expect(t, "отправка", sent, http.StatusCreated)
 	if sent.body["text"] != "отчёт готов" {
@@ -174,7 +156,6 @@ func TestTaskChatFile(t *testing.T) {
 		t.Fatalf("владелец скачивает: код %d", status)
 	}
 
-	// после удаления задачи файла нет
 	expect(t, "удаление задачи", owner.do("DELETE", fmt.Sprintf("/company-tasks/%d", taskID), nil), http.StatusNoContent)
 	status, _, _ = owner.download(filePath)
 	if status != http.StatusNotFound {
@@ -182,7 +163,6 @@ func TestTaskChatFile(t *testing.T) {
 	}
 }
 
-// После повторного чтения описания вложений и превью берутся из модуля file.
 func TestFileMetadataInMessagesAndChats(t *testing.T) {
 	_, _, author, me, companyID := taskSetup(t)
 	taskID := createTask(t, author, me, companyID)

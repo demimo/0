@@ -10,11 +10,6 @@ import 'company_screen.dart';
 import 'profile_screen.dart';
 import 'task_screen.dart';
 
-// MessagesScreen — все мои переписки, как в мессенджере, на одном экране:
-// слева список (свежие сверху), справа открытый диалог.
-// В списке — личные переписки, общие чаты компаний и обсуждения задач.
-// Найти человека, чтобы написать ему, можно по его секретному коду.
-// Список сам обновляется раз в 5 секунд.
 class MessagesScreen extends StatefulWidget {
   final Api api;
   const MessagesScreen({super.key, required this.api});
@@ -26,7 +21,7 @@ class MessagesScreen extends StatefulWidget {
 class _MessagesScreenState extends State<MessagesScreen> {
   List<dynamic>? _chats;
   int? _myProfileId;
-  // профили собеседников и авторов последних сообщений по id; удалённым — заглушка
+
   final Map<int, Map<String, dynamic>> _profiles = {};
   Timer? _timer;
 
@@ -35,7 +30,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     super.initState();
     _load();
 
-    // раз в 5 секунд обновляем список — вдруг кто-то написал
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load());
   }
 
@@ -45,13 +39,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
     super.dispose();
   }
 
-  // загружаем переписки, профили собеседников и авторов последних сообщений
   Future<void> _load() async {
     try {
       _myProfileId ??= (await widget.api.myProfile())['id'];
       final chats = await widget.api.chats();
 
-      // кого нужно знать: собеседников личных переписок и авторов последних сообщений
       final ids = <int>{
         for (final c in chats)
           if (c['kind'] == 'direct') c['id'] as int,
@@ -59,8 +51,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (c['last_author_id'] != null) c['last_author_id'] as int,
       };
 
-      // догружаем одним запросом профили, которых ещё не знаем;
-      // кого нет в ответе — тот удалил аккаунт
       final unknown = ids.where((id) => !_profiles.containsKey(id)).toList();
       final loaded = await widget.api.profiles(unknown);
       for (final id in unknown) {
@@ -69,19 +59,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
       }
 
       if (mounted) setState(() => _chats = chats);
-    } catch (_) {
-      // ошибку при фоновом обновлении не показываем — попробуем через 5 секунд
-    }
+    } catch (_) {}
   }
 
-  // открытый диалог — его переписка видна справа; null — ничего не открыто
   Map<String, dynamic>? _open;
 
-  // одна и та же переписка: тот же вид и тот же id
   bool _same(Map<String, dynamic> a, Map<String, dynamic>? b) =>
       b != null && a['kind'] == b['kind'] && a['id'] == b['id'];
 
-  // значок переписки: компания, задача компании или личная задача
   IconData _icon(String kind) => switch (kind) {
     'company' => Icons.business,
     'personal_task' => Icons.person_outline,
@@ -89,7 +74,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     _ => Icons.task_alt,
   };
 
-  // найти пользователя по секретному коду и открыть его профиль — оттуда можно написать
   Future<void> _findByCode() async {
     final code = TextEditingController();
     final ok = await showDialog<bool>(
@@ -138,15 +122,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
-  // подпись кнопки над открытой перепиской
   String _sourceName(String kind) => switch (kind) {
     'company' => 'Открыть компанию',
     'direct' => 'Открыть профиль',
     _ => 'Открыть задачу',
   };
 
-  // открываем то, о чём открытая переписка; после возврата обновляем список —
-  // задачу могли удалить, из компании — выйти
   Future<void> _openSource() async {
     final chat = _open!;
     final id = chat['id'] as int;
@@ -175,12 +156,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
-  // экран задачи компании: ему нужны участники компании и их профили
   Future<Widget> _companyTaskScreen(int taskId) async {
     final task = await widget.api.task(false, taskId);
     final members = await widget.api.members(task['company_id']);
 
-    // имена и аватары участников — одним запросом
     final profiles = await widget.api.profiles(
       members.map((m) => m['profile_id'] as int),
     );
@@ -199,7 +178,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // строка под названием: где переписка и последнее сообщение «Автор: текст»
   String _preview(Map<String, dynamic> chat) {
     final where = switch (chat['kind']) {
       'company' => 'Чат компании',
@@ -208,11 +186,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
       _ => chat['subtitle'] ?? 'Задача',
     };
 
-    // сообщений ещё нет
     final authorId = chat['last_author_id'] as int?;
     if (authorId == null) return '$where · сообщений пока нет';
 
-    // своё сообщение — «Вы», чужое — имя автора; у сообщения с файлом — имя файла
     final author = authorId == _myProfileId
         ? 'Вы'
         : _profiles[authorId]?['display_name'] ?? '…';
@@ -224,7 +200,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // ещё загружаем
     if (_chats == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Сообщения')),
@@ -232,12 +207,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
       );
     }
 
-    // на одном экране: слева список переписок, справа открытый диалог
     return Scaffold(
       appBar: AppBar(
         title: Text(_open == null ? 'Сообщения' : _open!['title']),
         actions: [
-          // открыть то, о чём переписка: задачу, компанию или профиль собеседника
           if (_open != null)
             TextButton.icon(
               onPressed: _openSource,
@@ -261,13 +234,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 
-  // открытый диалог; ничего не открыто — подсказка
   Widget _dialog() {
     if (_open == null) {
       return const Center(child: Text('Выберите переписку слева'));
     }
 
-    // key: при выборе другой переписки диалог создаётся заново
     return ChatView(
       key: ValueKey(widget.api.chatPath(_open!)),
       path: widget.api.chatPath(_open!),
@@ -277,9 +248,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 
-  // список переписок; открытая подсвечена
   Widget _list() {
-    // оставляем переписки выбранного вида, в названии которых есть искомое
     final query = _search.text.trim().toLowerCase();
     final chats = _chats!
         .where((c) => _matches(c['kind']))
@@ -292,7 +261,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
     return Column(
       children: [
-        // поиск по названию: задача, компания или имя собеседника
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
           child: TextField(
@@ -306,13 +274,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 borderRadius: BorderRadius.circular(24),
                 borderSide: BorderSide.none,
               ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 0,
+                horizontal: 16,
+              ),
               isDense: true,
             ),
             onChanged: (_) => setState(() {}),
           ),
         ),
-        // фильтр по видам переписок
+
         Padding(
           padding: const EdgeInsets.all(8),
           child: SingleChildScrollView(
@@ -342,7 +313,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 
-  // фильтры списка: ключ — подпись кнопки
   static const _filters = {
     'all': 'Все',
     'direct': 'Личные',
@@ -350,13 +320,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
     'companies': 'Компании',
   };
 
-  // выбранный фильтр
   String _filter = 'all';
 
-  // текст поиска по названиям переписок
   final _search = TextEditingController();
 
-  // подходит ли переписка вида kind под выбранный фильтр
   bool _matches(String kind) => switch (_filter) {
     'direct' => kind == 'direct',
     'tasks' => kind == 'company_task' || kind == 'personal_task',
@@ -364,7 +331,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
     _ => true,
   };
 
-  // строки переписок; открытая подсвечена
   Widget _tiles(List<dynamic> chats) {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -372,7 +338,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         for (final c in chats)
           ListTile(
             selected: _same(c, _open),
-            // у личной переписки — аватар собеседника, у остальных — значок
+
             leading: c['kind'] == 'direct'
                 ? Avatar(api: widget.api, profile: _profiles[c['id']])
                 : CircleAvatar(child: Icon(_icon(c['kind']))),

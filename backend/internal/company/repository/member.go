@@ -23,7 +23,7 @@ func (r *MemberRepo) Create(m *models.Member) error {
 }
 
 func insertMember(db platform.RowQuerier, m *models.Member) error {
-	// вставляем участника, получаем id и дату вступления
+
 	return db.QueryRow(
 		`INSERT INTO members (company_id, profile_id, role)
 		 VALUES ($1, $2, $3)
@@ -33,7 +33,7 @@ func insertMember(db platform.RowQuerier, m *models.Member) error {
 }
 
 func (r *MemberRepo) GetByProfile(companyID, profileID int64) (*models.Member, error) {
-	// ищем участника компании по его профилю; не в этой компании — не найдётся
+
 	var m models.Member
 	err := r.db.QueryRow(
 		`SELECT id, company_id, profile_id, role, created_at
@@ -47,7 +47,7 @@ func (r *MemberRepo) GetByProfile(companyID, profileID int64) (*models.Member, e
 }
 
 func (r *MemberRepo) ListByCompany(companyID int64) ([]*models.Member, error) {
-	// выбираем участников компании, первыми вступившие раньше
+
 	rows, err := r.db.Query(
 		`SELECT id, company_id, profile_id, role, created_at
 		 FROM members WHERE company_id = $1 ORDER BY created_at`, companyID,
@@ -57,7 +57,6 @@ func (r *MemberRepo) ListByCompany(companyID int64) ([]*models.Member, error) {
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в участника и добавляем в список
 	var list []*models.Member
 	for rows.Next() {
 		var m models.Member
@@ -71,8 +70,6 @@ func (r *MemberRepo) ListByCompany(companyID int64) ([]*models.Member, error) {
 	return list, rows.Err()
 }
 
-// TransferOwnership меняет обе роли атомарно. При одновременной передаче
-// второй UPDATE прежнего владельца дождётся первого и заново проверит роль.
 func (r *MemberRepo) TransferOwnership(owner *models.Member, targetProfileID int64) (*models.Member, error) {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -106,7 +103,6 @@ func (r *MemberRepo) TransferOwnership(owner *models.Member, targetProfileID int
 	return &member, nil
 }
 
-// Участник мог стать владельцем после проверки прав в сервисе.
 func (r *MemberRepo) Update(m *models.Member) error {
 	return checkMemberChange(r.db.Exec(
 		`UPDATE members SET role = $1 WHERE id = $2 AND role <> 'owner'`, m.Role, m.ID,

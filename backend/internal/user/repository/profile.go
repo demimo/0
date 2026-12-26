@@ -15,7 +15,7 @@ func NewProfileRepo(db *sql.DB) *ProfileRepo {
 }
 
 func insertProfile(tx *sql.Tx, p *models.Profile) error {
-	// вставляем профиль, получаем id и дату создания
+
 	return tx.QueryRow(
 		`INSERT INTO profiles (account_id, display_name, avatar_file_id, bio)
 		 VALUES ($1, $2, $3, $4)
@@ -25,7 +25,7 @@ func insertProfile(tx *sql.Tx, p *models.Profile) error {
 }
 
 func (r *ProfileRepo) GetByID(id int64) (*models.Profile, error) {
-	// ищем профиль по id и раскладываем колонки по полям
+
 	var p models.Profile
 	err := r.db.QueryRow(
 		`SELECT id, account_id, display_name, avatar_file_id, bio, created_at
@@ -38,7 +38,6 @@ func (r *ProfileRepo) GetByID(id int64) (*models.Profile, error) {
 	return &p, nil
 }
 
-// Профили с этими id; удалённых в ответе просто нет.
 func (r *ProfileRepo) ListByIDs(ids []int64) ([]*models.Profile, error) {
 	rows, err := r.db.Query(
 		`SELECT id, account_id, display_name, avatar_file_id, bio, created_at
@@ -49,7 +48,6 @@ func (r *ProfileRepo) ListByIDs(ids []int64) ([]*models.Profile, error) {
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в профиль и добавляем в список
 	list := []*models.Profile{}
 	for rows.Next() {
 		var p models.Profile
@@ -64,7 +62,7 @@ func (r *ProfileRepo) ListByIDs(ids []int64) ([]*models.Profile, error) {
 }
 
 func (r *ProfileRepo) GetByAccountID(accountID int64) (*models.Profile, error) {
-	// ищем профиль по id аккаунта и раскладываем колонки по полям
+
 	var p models.Profile
 	err := r.db.QueryRow(
 		`SELECT id, account_id, display_name, avatar_file_id, bio, created_at
@@ -78,7 +76,7 @@ func (r *ProfileRepo) GetByAccountID(accountID int64) (*models.Profile, error) {
 }
 
 func (r *ProfileRepo) Update(p *models.Profile) error {
-	// обновляем все изменяемые поля
+
 	_, err := r.db.Exec(
 		`UPDATE profiles SET display_name = $1, avatar_file_id = $2, bio = $3
 		 WHERE id = $4`,

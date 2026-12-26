@@ -14,7 +14,6 @@ func NewAccountRepo(db *sql.DB) *AccountRepo {
 	return &AccountRepo{db: db}
 }
 
-// Register сохраняет аккаунт, профиль и первую сессию одной транзакцией.
 func (r *AccountRepo) Register(a *models.Account, p *models.Profile, s *models.Session) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -44,7 +43,7 @@ func (r *AccountRepo) Register(a *models.Account, p *models.Profile, s *models.S
 }
 
 func (r *AccountRepo) GetByID(id int64) (*models.Account, error) {
-	// ищем аккаунт по id и раскладываем колонки по полям
+
 	var a models.Account
 	err := r.db.QueryRow(
 		`SELECT id, login, password_hash, secret_code, created_at
@@ -58,7 +57,7 @@ func (r *AccountRepo) GetByID(id int64) (*models.Account, error) {
 }
 
 func (r *AccountRepo) GetByLogin(login string) (*models.Account, error) {
-	// ищем аккаунт по логину и раскладываем колонки по полям
+
 	var a models.Account
 	err := r.db.QueryRow(
 		`SELECT id, login, password_hash, secret_code, created_at
@@ -72,7 +71,7 @@ func (r *AccountRepo) GetByLogin(login string) (*models.Account, error) {
 }
 
 func (r *AccountRepo) GetBySecretCode(code string) (*models.Account, error) {
-	// ищем аккаунт по секретному коду и раскладываем колонки по полям
+
 	var a models.Account
 	err := r.db.QueryRow(
 		`SELECT id, login, password_hash, secret_code, created_at
@@ -86,7 +85,7 @@ func (r *AccountRepo) GetBySecretCode(code string) (*models.Account, error) {
 }
 
 func (r *AccountRepo) Update(a *models.Account) error {
-	// обновляем все изменяемые поля
+
 	_, err := r.db.Exec(
 		`UPDATE accounts SET login = $1, password_hash = $2, secret_code = $3 WHERE id = $4`,
 		a.Login, a.PasswordHash, a.SecretCode, a.ID,
@@ -95,7 +94,7 @@ func (r *AccountRepo) Update(a *models.Account) error {
 }
 
 func (r *AccountRepo) Delete(id int64) error {
-	// удаляем аккаунт по id
+
 	_, err := r.db.Exec(`DELETE FROM accounts WHERE id = $1`, id)
 	return err
 }

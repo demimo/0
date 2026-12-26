@@ -7,17 +7,9 @@ import (
 	taskmodels "backend/internal/task/models"
 )
 
-// Возвращает все переписки профиля для списка «Сообщения», свежие первыми:
-//   - общие чаты всех его компаний, даже пустые;
-//   - обсуждения задач компаний, где он постановщик, ответственный или писал сам;
-//   - обсуждения его личных задач;
-//   - личные переписки с другими пользователями.
-//
-// Обсуждения задач без сообщений не попадают.
 func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 	chats := []*models.Chat{}
 
-	// общие чаты компаний; названия компаний запоминаем для задач
 	companies, err := s.companyService.ListMyCompanies(profileID)
 	if err != nil {
 		return nil, err
@@ -27,7 +19,6 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		companyNames[c.ID] = c.Name
 		chat := &models.Chat{Kind: "company", ID: c.ID, Title: c.Name}
 
-		// последнее сообщение; в пустом чате его нет
 		lasts, err := s.companyMessageRepo.List(c.ID, 0, 0, 1)
 		if err != nil {
 			return nil, err
@@ -43,7 +34,6 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		chats = append(chats, chat)
 	}
 
-	// обсуждения задач компаний: где профиль постановщик или ответственный, и где писал сам
 	taskIDs, err := s.taskService.ListMyCompanyTaskIDs(profileID)
 	if err != nil {
 		return nil, err
@@ -53,7 +43,6 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		return nil, err
 	}
 
-	// сами задачи — одним запросом
 	lastTaskIDs := []int64{}
 	for _, last := range taskLasts {
 		lastTaskIDs = append(lastTaskIDs, last.TaskID)
@@ -68,7 +57,7 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 	}
 
 	for _, last := range taskLasts {
-		// задача удалена или профиль больше не в её компании — не показываем
+
 		task := companyTasks[last.TaskID]
 		if task == nil {
 			continue
@@ -90,13 +79,11 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		})
 	}
 
-	// обсуждения личных задач
 	personalLasts, err := s.personalTaskMessageRepo.ListLast(profileID)
 	if err != nil {
 		return nil, err
 	}
 
-	// сами задачи — одним запросом
 	lastPersonalIDs := []int64{}
 	for _, last := range personalLasts {
 		lastPersonalIDs = append(lastPersonalIDs, last.TaskID)
@@ -111,7 +98,7 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 	}
 
 	for _, last := range personalLasts {
-		// задача удалена, а сообщения ещё не убрала чистка — не показываем
+
 		task := personalTasks[last.TaskID]
 		if task == nil {
 			continue
@@ -128,13 +115,11 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		})
 	}
 
-	// личные переписки; id переписки — id собеседника
 	directLasts, err := s.directMessageRepo.ListLast(profileID)
 	if err != nil {
 		return nil, err
 	}
 
-	// собеседник — тот из двоих, кто не я; их профили — одним запросом
 	partnerIDs := []int64{}
 	for _, last := range directLasts {
 		partnerIDs = append(partnerIDs, last.AuthorID+last.RecipientID-profileID)
@@ -151,7 +136,6 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 	for _, last := range directLasts {
 		partnerID := last.AuthorID + last.RecipientID - profileID
 
-		// имя собеседника; удалил аккаунт — переписка остаётся
 		title, found := partnerNames[partnerID]
 		if !found {
 			title = "Удалённый пользователь"
@@ -168,12 +152,10 @@ func (s *ChatService) ListChats(profileID int64) ([]*models.Chat, error) {
 		})
 	}
 
-	// Имена последних вложений всех видимых переписок получаем одним запросом.
 	if err := loadAttachments(s.fileService, chats); err != nil {
 		return nil, err
 	}
 
-	// свежие первыми; пустые чаты — в конце
 	sort.SliceStable(chats, func(i, j int) bool {
 		if chats[i].LastAt == nil {
 			return false

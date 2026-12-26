@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 typedef TaskDraft = ({String title, String description, int? responsibleId});
 
-// Для личной задачи список участников не передаётся.
 Future<TaskDraft?> showNewTaskDialog(
   BuildContext context, {
   Map<int, String>? members,

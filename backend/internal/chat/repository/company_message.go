@@ -15,7 +15,7 @@ func NewCompanyMessageRepo(db *sql.DB) *CompanyMessageRepo {
 }
 
 func (r *CompanyMessageRepo) Create(m *models.CompanyMessage) error {
-	// вставляем сообщение, получаем id и время отправки
+
 	return r.db.QueryRow(
 		`INSERT INTO company_messages (company_id, author_id, text, file_id)
 		 VALUES ($1, $2, $3, $4)
@@ -25,7 +25,7 @@ func (r *CompanyMessageRepo) Create(m *models.CompanyMessage) error {
 }
 
 func (r *CompanyMessageRepo) GetByID(id int64) (*models.CompanyMessage, error) {
-	// ищем сообщение по id и раскладываем колонки по полям
+
 	var m models.CompanyMessage
 	err := r.db.QueryRow(
 		`SELECT id, company_id, author_id, text, file_id, created_at
@@ -38,12 +38,8 @@ func (r *CompanyMessageRepo) GetByID(id int64) (*models.CompanyMessage, error) {
 	return &m, nil
 }
 
-// Сообщения компании по порядку отправки, не больше limit:
-//   - afterID > 0 — первые после afterID (новые);
-//   - иначе — последние до beforeID (0 — самые последние).
 func (r *CompanyMessageRepo) List(companyID, afterID, beforeID int64, limit int) ([]*models.CompanyMessage, error) {
-	// с afterID берём первые limit после него, иначе — последние limit;
-	// снаружи переворачиваем по порядку отправки
+
 	rows, err := r.db.Query(
 		`SELECT * FROM (
 		   SELECT id, company_id, author_id, text, file_id, created_at
@@ -57,7 +53,6 @@ func (r *CompanyMessageRepo) List(companyID, afterID, beforeID int64, limit int)
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в сообщение и добавляем в список
 	list := []*models.CompanyMessage{}
 	for rows.Next() {
 		var m models.CompanyMessage

@@ -14,7 +14,6 @@ func NewCompanyRepo(db *sql.DB) *CompanyRepo {
 	return &CompanyRepo{db: db}
 }
 
-// CreateWithOwner сохраняет компанию и её первого участника одной транзакцией.
 func (r *CompanyRepo) CreateWithOwner(c *models.Company, profileID int64) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -40,7 +39,7 @@ func (r *CompanyRepo) CreateWithOwner(c *models.Company, profileID int64) error 
 }
 
 func (r *CompanyRepo) GetByID(id int64) (*models.Company, error) {
-	// ищем компанию по id и раскладываем колонки по полям
+
 	var c models.Company
 	err := r.db.QueryRow(
 		`SELECT id, name, join_code, created_at
@@ -54,7 +53,7 @@ func (r *CompanyRepo) GetByID(id int64) (*models.Company, error) {
 }
 
 func (r *CompanyRepo) GetByJoinCode(code string) (*models.Company, error) {
-	// ищем компанию по коду вступления и раскладываем колонки по полям
+
 	var c models.Company
 	err := r.db.QueryRow(
 		`SELECT id, name, join_code, created_at
@@ -67,8 +66,6 @@ func (r *CompanyRepo) GetByJoinCode(code string) (*models.Company, error) {
 	return &c, nil
 }
 
-// Компании, в которых состоит профиль, в порядке вступления.
-// Код компании отдаётся только владельцу и админу, остальным — пустой.
 func (r *CompanyRepo) ListByMember(profileID int64) ([]*models.Company, error) {
 	rows, err := r.db.Query(
 		`SELECT c.id, c.name,
@@ -84,7 +81,6 @@ func (r *CompanyRepo) ListByMember(profileID int64) ([]*models.Company, error) {
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в компанию и добавляем в список
 	list := []*models.Company{}
 	for rows.Next() {
 		var c models.Company
@@ -99,7 +95,7 @@ func (r *CompanyRepo) ListByMember(profileID int64) ([]*models.Company, error) {
 }
 
 func (r *CompanyRepo) Update(c *models.Company) error {
-	// обновляем все изменяемые поля
+
 	_, err := r.db.Exec(
 		`UPDATE companies SET name = $1, join_code = $2 WHERE id = $3`,
 		c.Name, c.JoinCode, c.ID,
@@ -108,7 +104,7 @@ func (r *CompanyRepo) Update(c *models.Company) error {
 }
 
 func (r *CompanyRepo) Delete(id int64) error {
-	// удаляем компанию по id, участники удалятся каскадом
+
 	_, err := r.db.Exec(`DELETE FROM companies WHERE id = $1`, id)
 	return err
 }

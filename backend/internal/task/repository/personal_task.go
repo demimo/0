@@ -15,7 +15,7 @@ func NewPersonalTaskRepo(db *sql.DB) *PersonalTaskRepo {
 }
 
 func (r *PersonalTaskRepo) Create(t *models.PersonalTask) error {
-	// вставляем задачу, получаем id, статус по умолчанию и дату создания
+
 	return r.db.QueryRow(
 		`INSERT INTO personal_tasks (author_id, title, description)
 		 VALUES ($1, $2, $3)
@@ -25,7 +25,7 @@ func (r *PersonalTaskRepo) Create(t *models.PersonalTask) error {
 }
 
 func (r *PersonalTaskRepo) GetByID(id int64) (*models.PersonalTask, error) {
-	// ищем задачу по id и раскладываем колонки по полям
+
 	var t models.PersonalTask
 	err := r.db.QueryRow(
 		`SELECT id, author_id, title, description, status, created_at
@@ -38,7 +38,6 @@ func (r *PersonalTaskRepo) GetByID(id int64) (*models.PersonalTask, error) {
 	return &t, nil
 }
 
-// Личные задачи автора старше beforeID (0 — с самой новой), новые первыми, не больше limit.
 func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]*models.PersonalTask, error) {
 	rows, err := r.db.Query(
 		`SELECT id, author_id, title, description, status, created_at
@@ -51,7 +50,6 @@ func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в задачу и добавляем в список
 	list := []*models.PersonalTask{}
 	for rows.Next() {
 		var t models.PersonalTask
@@ -65,7 +63,6 @@ func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]
 	return list, rows.Err()
 }
 
-// Личные задачи автора с этими id; чужих и удалённых в ответе нет.
 func (r *PersonalTaskRepo) ListByIDs(authorID int64, ids []int64) ([]*models.PersonalTask, error) {
 	rows, err := r.db.Query(
 		`SELECT id, author_id, title, description, status, created_at
@@ -76,7 +73,6 @@ func (r *PersonalTaskRepo) ListByIDs(authorID int64, ids []int64) ([]*models.Per
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в задачу и добавляем в список
 	list := []*models.PersonalTask{}
 	for rows.Next() {
 		var t models.PersonalTask
@@ -91,7 +87,7 @@ func (r *PersonalTaskRepo) ListByIDs(authorID int64, ids []int64) ([]*models.Per
 }
 
 func (r *PersonalTaskRepo) Update(t *models.PersonalTask) error {
-	// обновляем все изменяемые поля
+
 	_, err := r.db.Exec(
 		`UPDATE personal_tasks SET title = $1, description = $2, status = $3 WHERE id = $4`,
 		t.Title, t.Description, t.Status, t.ID,
@@ -100,7 +96,7 @@ func (r *PersonalTaskRepo) Update(t *models.PersonalTask) error {
 }
 
 func (r *PersonalTaskRepo) Delete(id int64) error {
-	// удаляем задачу по id
+
 	_, err := r.db.Exec(`DELETE FROM personal_tasks WHERE id = $1`, id)
 	return err
 }

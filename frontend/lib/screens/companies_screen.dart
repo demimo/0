@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import 'company_screen.dart';
 
-// CompaniesScreen — мои компании: список, создать новую, вступить по коду компании.
 class CompaniesScreen extends StatefulWidget {
   final Api api;
   const CompaniesScreen({super.key, required this.api});
@@ -23,7 +22,6 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     _load();
   }
 
-  // загружаем мои компании
   Future<void> _load() async {
     await _run(() async {
       final list = await widget.api.myCompanies();
@@ -31,7 +29,6 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     });
   }
 
-  // выполняет действие; ошибку показывает внизу
   Future<void> _run(Future<void> Function() action, {String? done}) async {
     try {
       await action();
@@ -60,7 +57,6 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     await _load();
   }, done: 'Вы вступили в компанию');
 
-  // открываем компанию; после возврата обновляем список — могли выйти или удалить
   Future<void> _open(int id) async {
     await Navigator.push(
       context,
@@ -122,7 +118,6 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     );
   }
 
-  // карточка с заголовком
   Widget _section(String title, List<Widget> children) {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),

@@ -18,7 +18,6 @@ class App extends StatelessWidget {
   }
 }
 
-// StartScreen проверяет, вошёл ли пользователь, и открывает нужный экран.
 class StartScreen extends StatefulWidget {
   final Api api;
   const StartScreen({super.key, required this.api});
@@ -28,7 +27,6 @@ class StartScreen extends StatefulWidget {
 }
 
 class _StartScreenState extends State<StartScreen> {
-  // null — ещё проверяем
   bool? _loggedIn;
 
   @override
@@ -38,7 +36,6 @@ class _StartScreenState extends State<StartScreen> {
   }
 
   Future<void> _check() async {
-    // кука действует — /me отвечает 200
     try {
       await widget.api.me();
       setState(() => _loggedIn = true);

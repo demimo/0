@@ -5,9 +5,6 @@ import '../dates.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
 
-// ProfileScreen — публичный профиль пользователя: имя, аватар, «о себе».
-// Чужому профилю можно написать личное сообщение.
-// Только для просмотра; свой профиль меняется в разделе «Профиль».
 class ProfileScreen extends StatefulWidget {
   final Api api;
   final int profileId;
@@ -28,7 +25,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _load();
   }
 
-  // загружаем публичный профиль и свой id — себе писать нельзя
   Future<void> _load() async {
     try {
       final profile = await widget.api.profile(widget.profileId);
@@ -38,7 +34,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _myProfileId = me['id'];
       });
     } on ApiException catch (e) {
-      // профиля нет — пользователь удалил аккаунт
       final text = e.status == 404 ? 'Пользователь удалён' : e.message;
       setState(() => _error = text);
     } catch (_) {
@@ -46,7 +41,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // открываем личную переписку с этим пользователем
   void _write() {
     Navigator.push(
       context,
@@ -66,7 +60,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // ошибка
     if (_error != null) {
       return Scaffold(
         appBar: AppBar(),
@@ -74,7 +67,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    // ещё загружаем
     if (_profile == null) {
       return Scaffold(
         appBar: AppBar(),
@@ -103,7 +95,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     'С нами с ${formatDate(_profile!['created_at'])}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  // написать можно любому, кроме себя
+
                   if (widget.profileId != _myProfileId) ...[
                     const SizedBox(height: 16),
                     FilledButton.icon(

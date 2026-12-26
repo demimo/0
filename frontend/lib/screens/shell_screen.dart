@@ -6,9 +6,6 @@ import 'home_screen.dart';
 import 'messages_screen.dart';
 import 'tasks_screen.dart';
 
-// ShellScreen — каркас после входа: боковая панель слева, выбранный раздел справа.
-// Новый раздел добавляется одним пунктом в destinations и одной строкой в _section.
-// Каждое нажатие на пункт открывает раздел заново — он всегда показывает свежие данные.
 class ShellScreen extends StatefulWidget {
   final Api api;
   final VoidCallback onLoggedOut;
@@ -19,18 +16,16 @@ class ShellScreen extends StatefulWidget {
 }
 
 class _ShellScreenState extends State<ShellScreen> {
-  int _selected = 0; // какой раздел открыт
-  int _opened = 0; // сколько раз открывали раздел — меняется при каждом нажатии
+  int _selected = 0;
+  int _opened = 0;
 
   Future<void> _logout() async {
-    // выход — не ошибка, даже если сервер не ответил
     try {
       await widget.api.logout();
     } catch (_) {}
     widget.onLoggedOut();
   }
 
-  // нажали на раздел — открываем его заново с начала: он загрузит свежие данные
   void _onSelect(int index) {
     setState(() {
       _selected = index;
@@ -38,8 +33,6 @@ class _ShellScreenState extends State<ShellScreen> {
     });
   }
 
-  // выбранный раздел со своим навигатором: экраны внутри открываются справа,
-  // а боковая панель остаётся на месте
   Widget _section() {
     final screen = switch (_selected) {
       0 => TasksScreen(api: widget.api),
@@ -48,7 +41,6 @@ class _ShellScreenState extends State<ShellScreen> {
       _ => HomeScreen(api: widget.api, onLoggedOut: widget.onLoggedOut),
     };
 
-    // новый ключ при каждом нажатии — раздел создаётся заново
     return Navigator(
       key: ValueKey(_opened),
       onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => screen),
@@ -86,7 +78,7 @@ class _ShellScreenState extends State<ShellScreen> {
                 label: Text('Профиль'),
               ),
             ],
-            // выход — внизу панели
+
             trailing: Expanded(
               child: Align(
                 alignment: Alignment.bottomCenter,

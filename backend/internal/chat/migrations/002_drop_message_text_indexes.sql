@@ -1,11 +1,11 @@
 -- +goose Up
--- В базах, созданных прежней версией, остались индексы по тексту сообщений.
+
 DROP INDEX IF EXISTS chats.company_task_messages_text_idx,
                      chats.personal_task_messages_text_idx,
                      chats.company_messages_text_idx,
                      chats.direct_messages_text_idx;
 
--- Удаляем расширение только из схемы чатов и только если оно больше никому не нужно.
+
 -- +goose StatementBegin
 DO $$
 BEGIN

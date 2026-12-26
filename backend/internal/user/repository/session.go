@@ -20,7 +20,7 @@ func (r *SessionRepo) Create(s *models.Session) error {
 }
 
 func insertSession(db platform.RowQuerier, s *models.Session) error {
-	// вставляем сессию, получаем id и дату создания
+
 	return db.QueryRow(
 		`INSERT INTO sessions (token, account_id, profile_id, user_agent, ip, expires_at)
 		 VALUES ($1, $2, $3, $4, $5, $6)
@@ -30,7 +30,7 @@ func insertSession(db platform.RowQuerier, s *models.Session) error {
 }
 
 func (r *SessionRepo) GetByID(id int64) (*models.Session, error) {
-	// ищем сессию по id и раскладываем колонки по полям
+
 	var s models.Session
 	err := r.db.QueryRow(
 		`SELECT id, token, account_id, profile_id, user_agent, ip, created_at, expires_at
@@ -44,7 +44,7 @@ func (r *SessionRepo) GetByID(id int64) (*models.Session, error) {
 }
 
 func (r *SessionRepo) GetByToken(token string) (*models.Session, error) {
-	// ищем сессию по токену и раскладываем колонки по полям
+
 	var s models.Session
 	err := r.db.QueryRow(
 		`SELECT id, token, account_id, profile_id, user_agent, ip, created_at, expires_at
@@ -58,7 +58,7 @@ func (r *SessionRepo) GetByToken(token string) (*models.Session, error) {
 }
 
 func (r *SessionRepo) ListByAccount(accountID int64) ([]*models.Session, error) {
-	// выбираем сессии аккаунта, новые первыми
+
 	rows, err := r.db.Query(
 		`SELECT id, token, account_id, profile_id, user_agent, ip, created_at, expires_at
 		 FROM sessions WHERE account_id = $1 ORDER BY created_at DESC`, accountID,
@@ -68,7 +68,6 @@ func (r *SessionRepo) ListByAccount(accountID int64) ([]*models.Session, error) 
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в сессию и добавляем в список
 	var list []*models.Session
 	for rows.Next() {
 		var s models.Session
@@ -83,13 +82,13 @@ func (r *SessionRepo) ListByAccount(accountID int64) ([]*models.Session, error) 
 }
 
 func (r *SessionRepo) Delete(id int64) error {
-	// удаляем сессию по id
+
 	_, err := r.db.Exec(`DELETE FROM sessions WHERE id = $1`, id)
 	return err
 }
 
 func (r *SessionRepo) DeleteByToken(token string) error {
-	// удаляем сессию по токену
+
 	_, err := r.db.Exec(`DELETE FROM sessions WHERE token = $1`, token)
 	return err
 }

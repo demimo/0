@@ -5,12 +5,10 @@ import (
 	"backend/internal/task/repository"
 )
 
-// TaskService — вся логика модуля task.
-// Задачи компании — в company_task.go, личные — в personal_task.go.
 type TaskService struct {
 	companyTaskRepo  *repository.CompanyTaskRepo
 	personalTaskRepo *repository.PersonalTaskRepo
-	companyService   *companyservice.CompanyService // сервис модуля company: роль профиля в компании
+	companyService   *companyservice.CompanyService
 }
 
 func NewTaskService(

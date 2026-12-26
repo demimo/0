@@ -15,7 +15,7 @@ func NewDirectMessageRepo(db *sql.DB) *DirectMessageRepo {
 }
 
 func (r *DirectMessageRepo) Create(m *models.DirectMessage) error {
-	// вставляем сообщение, получаем id и время отправки
+
 	return r.db.QueryRow(
 		`INSERT INTO direct_messages (author_id, recipient_id, text, file_id)
 		 VALUES ($1, $2, $3, $4)
@@ -25,7 +25,7 @@ func (r *DirectMessageRepo) Create(m *models.DirectMessage) error {
 }
 
 func (r *DirectMessageRepo) GetByID(id int64) (*models.DirectMessage, error) {
-	// ищем сообщение по id и раскладываем колонки по полям
+
 	var m models.DirectMessage
 	err := r.db.QueryRow(
 		`SELECT id, author_id, recipient_id, text, file_id, created_at
@@ -38,12 +38,8 @@ func (r *DirectMessageRepo) GetByID(id int64) (*models.DirectMessage, error) {
 	return &m, nil
 }
 
-// Сообщения переписки профилей a и b по порядку отправки, не больше limit:
-//   - afterID > 0 — первые после afterID (новые);
-//   - иначе — последние до beforeID (0 — самые последние).
 func (r *DirectMessageRepo) List(a, b, afterID, beforeID int64, limit int) ([]*models.DirectMessage, error) {
-	// с afterID берём первые limit после него, иначе — последние limit;
-	// снаружи переворачиваем по порядку отправки
+
 	rows, err := r.db.Query(
 		`SELECT * FROM (
 		   SELECT id, author_id, recipient_id, text, file_id, created_at
@@ -58,7 +54,6 @@ func (r *DirectMessageRepo) List(a, b, afterID, beforeID int64, limit int) ([]*m
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в сообщение и добавляем в список
 	list := []*models.DirectMessage{}
 	for rows.Next() {
 		var m models.DirectMessage
@@ -72,11 +67,8 @@ func (r *DirectMessageRepo) List(a, b, afterID, beforeID int64, limit int) ([]*m
 	return list, rows.Err()
 }
 
-// Последнее сообщение каждой личной переписки профиля — по одному на собеседника.
-// Нужно списку «Сообщения».
 func (r *DirectMessageRepo) ListLast(profileID int64) ([]*models.DirectMessage, error) {
-	// собеседник — тот из двоих, кто не profileID;
-	// DISTINCT ON оставляет по одной строке на собеседника — самую новую
+
 	rows, err := r.db.Query(
 		`SELECT DISTINCT ON (partner_id) id, author_id, recipient_id, text, file_id, created_at
 		 FROM (
@@ -91,7 +83,6 @@ func (r *DirectMessageRepo) ListLast(profileID int64) ([]*models.DirectMessage, 
 	}
 	defer rows.Close()
 
-	// читаем каждую строку в сообщение и добавляем в список
 	list := []*models.DirectMessage{}
 	for rows.Next() {
 		var m models.DirectMessage
