@@ -13,6 +13,7 @@ void main() {
   Future<void> start(
     WidgetTester tester, {
     ValueChanged<ThemeMode>? theme,
+    List<Map<String, dynamic>> companies = const [],
   }) async {
     final notes = <Map<String, dynamic>>[];
     final api = Api(
@@ -21,6 +22,8 @@ void main() {
         Object result = [];
         if (path == '/me' || path == '/me/profile') {
           result = {'id': 1};
+        } else if (path == '/companies') {
+          result = companies;
         } else if (path == '/me/notes' && r.method == 'POST') {
           notes.add({
             'id': notes.length + 1,
@@ -119,6 +122,43 @@ void main() {
     expect(find.text('Анна'), findsNothing);
     expect(await result, isNull);
     expect(find.text('Рабочий стол'), findsOneWidget);
+  });
+
+  testWidgets('Выбор списка задач с клавиатуры в узкой панели', (tester) async {
+    const name = 'Лаборатория цифровых технологий и разработки';
+    await start(
+      tester,
+      companies: [
+        {'id': 7, 'name': name},
+      ],
+    );
+    await alt(tester, LogicalKeyboardKey.digit2);
+    await tester.drag(
+      find.byKey(const ValueKey('resize')),
+      const Offset(-200, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Личные'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('Личные'), findsNothing);
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(DropdownMenuItem<int>, name),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    expect(find.byKey(const ValueKey('resize')), findsOneWidget);
   });
 
   testWidgets('Фильтры переписок доступны при минимальной ширине списка', (

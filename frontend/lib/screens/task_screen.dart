@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../widgets/app_dropdown.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
 import 'company_screen.dart';
@@ -252,37 +253,21 @@ class _TaskScreenState extends State<TaskScreen> {
                     _person(_task!['author_id'], 'Поставил'),
                     const SizedBox(height: 8),
                     if (_canEdit)
-                      DropdownButtonFormField<int>(
-                        isExpanded: true,
+                      AppDropdown<int>(
                         key: ValueKey(_task!['responsible_id']),
-                        initialValue: _task!['responsible_id'],
-                        decoration: const InputDecoration(
-                          labelText: 'Ответственный',
-                        ),
-                        items: [
+                        label: 'Ответственный',
+                        value: _task!['responsible_id'],
+                        options: {
                           for (final m in widget.members)
-                            DropdownMenuItem(
-                              value: m['profile_id'] as int,
-                              child: Row(
-                                children: [
-                                  Avatar(
-                                    api: widget.api,
-                                    profile: widget.profiles[m['profile_id']],
-                                    radius: 12,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _name(m['profile_id']),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
+                            m['profile_id'] as int: _name(m['profile_id']),
+                        },
+                        leading: (id) => Avatar(
+                          api: widget.api,
+                          profile: widget.profiles[id],
+                          radius: 12,
+                        ),
                         onChanged: (id) {
-                          if (id != null && id != _task!['responsible_id']) {
+                          if (id != _task!['responsible_id']) {
                             _setResponsible(id);
                           }
                         },

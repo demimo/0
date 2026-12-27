@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../widgets/app_dropdown.dart';
 import '../widgets/avatar.dart';
 import '../widgets/new_task_dialog.dart';
 import '../widgets/workspace.dart';
@@ -181,25 +182,18 @@ class _TasksScreenState extends State<TasksScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(10),
                 children: [
-                  DropdownButtonFormField<int>(
-                    initialValue: _selected,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      labelText: 'Список',
-                    ),
-                    items: [
-                      const DropdownMenuItem(value: 0, child: Text('Личные')),
+                  AppDropdown<int>(
+                    label: 'Список',
+                    value: _selected,
+                    options: {
+                      0: 'Личные',
                       for (final c in _companies)
-                        DropdownMenuItem(
-                          value: c['id'] as int,
-                          child: Text(
-                            c['name'],
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => _select(v!),
+                        c['id'] as int: c['name'] as String,
+                    },
+                    leading: (id) => Icon(
+                      id == 0 ? Icons.person_outline : Icons.business_outlined,
+                    ),
+                    onChanged: _select,
                   ),
                   const SizedBox(height: 12),
                   if (_tasks.isEmpty)

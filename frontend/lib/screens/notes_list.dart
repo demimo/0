@@ -11,6 +11,7 @@ import '../dates.dart';
 import '../file_type.dart';
 import '../note_tree.dart';
 import '../notes.dart';
+import '../widgets/app_menu_item.dart';
 import 'file_view.dart';
 import 'note_dialogs.dart';
 import 'selectable_note_list.dart';
@@ -277,32 +278,17 @@ class _NotesListState extends State<NotesList> {
     _focus.requestFocus();
     if (ref == null || !tree.selected.contains(ref)) tree.select(ref);
     final single = tree.selected.length == 1;
-    final colors = Theme.of(context).colorScheme;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
-    PopupMenuItem<_Action> item(_Action action, {bool enabled = true}) {
-      final color = action == _Action.delete ? colors.error : null;
-      return PopupMenuItem(
+    AppMenuItem<_Action> item(_Action action, {bool enabled = true}) {
+      return AppMenuItem(
         value: action,
         enabled: enabled,
-        height: 38,
-        child: Row(
-          children: [
-            Icon(action.icon, size: 18, color: color),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                action.label,
-                style: TextStyle(color: color, fontSize: 14),
-              ),
-            ),
-            if (action.shortcut != null)
-              Text(
-                action.shortcut!,
-                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-              ),
-          ],
-        ),
+        height: 40,
+        icon: action.icon,
+        label: action.label,
+        shortcut: action.shortcut,
+        destructive: action == _Action.delete,
       );
     }
 

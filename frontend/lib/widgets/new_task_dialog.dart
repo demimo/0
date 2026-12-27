@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_dropdown.dart';
+import 'avatar.dart';
+
 typedef TaskDraft = ({String title, String description, int? responsibleId});
 
 Future<TaskDraft?> showNewTaskDialog(
@@ -37,22 +40,16 @@ Future<TaskDraft?> showNewTaskDialog(
               ),
               if (members != null) ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Ответственный'),
-                  items: [
-                    for (final member in members.entries)
-                      DropdownMenuItem(
-                        value: member.key,
-                        child: Text(
-                          member.value,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) => responsibleId = value,
-                  validator: (value) =>
-                      value == null ? 'Выберите ответственного' : null,
+                StatefulBuilder(
+                  builder: (_, setState) => AppDropdown<int>(
+                    label: 'Ответственный',
+                    value: responsibleId,
+                    options: members,
+                    leading: (id) => Avatar.initial(members[id]!, radius: 12),
+                    onChanged: (id) => setState(() => responsibleId = id),
+                    validator: (value) =>
+                        value == null ? 'Выберите ответственного' : null,
+                  ),
                 ),
               ],
             ],

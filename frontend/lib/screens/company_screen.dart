@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../widgets/app_menu_item.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
 import '../widgets/new_task_dialog.dart';
@@ -455,22 +456,27 @@ class _CompanyScreenState extends State<CompanyScreen> {
               },
               itemBuilder: (_) => [
                 if (_isOwner) ...[
-                  PopupMenuItem(
+                  AppMenuItem(
                     value: 'role',
-                    child: Text(
-                      role == 'admin'
-                          ? 'Сделать участником'
-                          : 'Сделать админом',
-                    ),
+                    icon: role == 'admin'
+                        ? Icons.person_outline
+                        : Icons.admin_panel_settings_outlined,
+                    label: role == 'admin'
+                        ? 'Сделать участником'
+                        : 'Сделать админом',
                   ),
-                  const PopupMenuItem(
+                  AppMenuItem(
                     value: 'transfer',
-                    child: Text('Передать владение'),
+                    icon: Icons.swap_horiz_rounded,
+                    label: 'Передать владение',
                   ),
+                  const PopupMenuDivider(),
                 ],
-                const PopupMenuItem(
+                AppMenuItem(
                   value: 'remove',
-                  child: Text('Удалить из компании'),
+                  icon: Icons.person_remove_outlined,
+                  label: 'Удалить из компании',
+                  destructive: true,
                 ),
               ],
             ),

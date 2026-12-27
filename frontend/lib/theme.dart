@@ -58,6 +58,16 @@ ThemeData appTheme(Brightness brightness) {
       color: colors.surfaceContainerLow,
       shape: shape.copyWith(side: BorderSide(color: colors.outlineVariant)),
     ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: dark ? colors.surfaceContainerLow : colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      elevation: 4,
+      shadowColor: colors.shadow.withValues(alpha: dark ? .6 : .22),
+      menuPadding: const EdgeInsets.all(6),
+    ),
     listTileTheme: ListTileThemeData(
       shape: shape,
       selectedTileColor: colors.primaryContainer,

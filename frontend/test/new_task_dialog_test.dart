@@ -62,6 +62,34 @@ void main() {
     expect(draft, (title: 'Отчёт', description: '', responsibleId: 42));
   });
 
+  testWidgets('Длинный список открывается на выбранном участнике', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final members = {
+      for (var i = 1; i <= 20; i++) i: 'Александра Константиновна Смирнова №$i',
+    };
+    await openDialog(tester, (_) {}, members: members);
+    final field = find.byType(DropdownButtonFormField<int>);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    await tester.drag(find.text(members[2]!).last, const Offset(0, -1900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(members[20]!).last);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded).hitTestable(), findsOneWidget);
+    final last = find.text(members[20]!).hitTestable();
+    expect(last, findsOneWidget);
+    expect(
+      tester.getBottomLeft(last).dy,
+      lessThanOrEqualTo(tester.getBottomLeft(find.byType(ListView)).dy),
+    );
+  });
+
   testWidgets('Отмена не создаёт задачу', (tester) async {
     final results = <TaskDraft?>[];
     await openDialog(tester, results.add);

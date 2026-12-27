@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../note_tree.dart';
 import '../notes.dart';
+import '../widgets/app_menu_item.dart';
 import '../widgets/workspace.dart';
 import 'companies_screen.dart';
 import 'home_screen.dart';
@@ -451,22 +452,15 @@ class _ShellScreenState extends State<ShellScreen> {
       key: _themeMenu,
       tooltip: 'Тема оформления (Alt+T)',
       icon: const Icon(Icons.palette_outlined, size: 22),
-      offset: const Offset(48, 0),
+      offset: const Offset(60, 0),
       onSelected: widget.onThemeChanged,
       itemBuilder: (_) => [
         for (final entry in modes.entries)
-          PopupMenuItem(
+          AppMenuItem(
             value: entry.key,
-            child: Row(
-              children: [
-                Icon(entry.value.$2, size: 20),
-                const SizedBox(width: 12),
-                Text(entry.value.$1),
-                const Spacer(),
-                if (widget.themeMode == entry.key)
-                  const Icon(Icons.check, size: 18),
-              ],
-            ),
+            label: entry.value.$1,
+            icon: entry.value.$2,
+            selected: widget.themeMode == entry.key,
           ),
       ],
     );
