@@ -116,13 +116,6 @@ class _MessageFileState extends State<MessageFile> {
     );
   }
 
-  String _sizeText() {
-    if (_size < 1024) return '$_size Б';
-    if (_size < 1024 * 1024) return '${(_size / 1024).toStringAsFixed(0)} КБ';
-    final mb = (_size / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',');
-    return '$mb МБ';
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_image != null) {
@@ -168,7 +161,7 @@ class _MessageFileState extends State<MessageFile> {
       child: ListTile(
         leading: Icon(icon),
         title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(_sizeText()),
+        subtitle: Text(fileSizeText(_size)),
         trailing: IconButton(
           tooltip: 'Скачать',
           icon: const Icon(Icons.download),

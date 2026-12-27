@@ -22,22 +22,29 @@ func (r *FileRepo) Usage(authorID int64) (int64, error) {
 func usage(db platform.RowQuerier, authorID int64) (int64, error) {
 	var used int64
 	err := db.QueryRow(
-		`SELECT COALESCE(SUM(size), 0) FROM files WHERE author_id = $1`, authorID,
+		`SELECT COALESCE(SUM(bytes), 0) FROM (
+			SELECT MAX(size) AS bytes FROM files.files WHERE author_id = $1
+			GROUP BY COALESCE(copy_of, id)
+		) AS objects`, authorID,
 	).Scan(&used)
 	return used, err
 }
 
-func (r *FileRepo) Create(file *models.File, store func(used int64) (string, error)) error {
+func UsageForUpdate(tx *sql.Tx, authorID int64) (int64, error) {
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, authorID); err != nil {
+		return 0, err
+	}
+	return usage(tx, authorID)
+}
+
+func (r *FileRepo) Create(file *models.File, store func(used int64) (string, error), link func(*sql.Tx, *models.File) error) error {
 	tx, err := r.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, file.AuthorID); err != nil {
-		return err
-	}
-	used, err := usage(tx, file.AuthorID)
+	used, err := UsageForUpdate(tx, file.AuthorID)
 	if err != nil {
 		return err
 	}
@@ -56,6 +63,11 @@ func (r *FileRepo) Create(file *models.File, store func(used int64) (string, err
 	).Scan(&file.ID, &file.CreatedAt)
 	if err != nil {
 		return err
+	}
+	if link != nil {
+		if err := link(tx, file); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

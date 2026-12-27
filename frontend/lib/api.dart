@@ -6,7 +6,7 @@ import 'package:http_parser/http_parser.dart';
 
 import 'file_type.dart';
 
-enum NoteOperation { move, copy, delete }
+enum NoteOperation { move, copy, delete, restore, purge }
 
 class ApiException implements Exception {
   final int status;
@@ -67,6 +67,12 @@ class Api {
         'GET',
         '/me/notes?before_id=$beforeId&folder_id=${folderId ?? 0}',
       );
+  Future<List<dynamic>> findFiles(String query, {int beforeId = 0}) async =>
+      await _send(
+        'GET',
+        '/me/notes?q=${Uri.encodeQueryComponent(query)}&before_id=$beforeId',
+      );
+
   Future<Map<String, dynamic>> createNote(
     String content, {
     int? folderId,
@@ -80,9 +86,11 @@ class Api {
     int id, {
     String? title,
     String? content,
+    String? ifUpdatedAt,
   }) async => await _send('PUT', '/me/notes/$id', {
     'title': ?title,
     'content': ?content,
+    'if_updated_at': ?ifUpdatedAt,
   });
   Future<void> deleteNote(int id) => _send('DELETE', '/me/notes/$id');
 
@@ -97,16 +105,35 @@ class Api {
   });
   Future<void> renameNoteFolder(int id, String name) =>
       _send('PUT', '/me/note-folders/$id', {'name': name});
-  Future<void> changeNotes(
+  Future<List<dynamic>> trash() async => await _send('GET', '/me/notes/trash');
+
+  Future<Map<String, dynamic>> uploadFile(
+    String name,
+    List<int> bytes,
+    int? folderId,
+  ) async => await _upload(
+    'POST',
+    '/me/notes/upload',
+    {if (folderId != null) 'folder_id': folderId.toString()},
+    name,
+    bytes,
+  );
+
+  Future<Uint8List> downloadFile(int id) => _download('/me/notes/$id/file');
+
+  Future<void> moveGroups(List<Map<String, dynamic>> groups) =>
+      _send('POST', '/me/notes/move', {'groups': groups});
+
+  Future<Map<String, dynamic>?> changeNotes(
     NoteOperation operation, {
     required List<int> noteIds,
     required List<int> folderIds,
     int? target,
-  }) => _send('POST', '/me/notes/${operation.name}', {
-    'note_ids': noteIds,
-    'folder_ids': folderIds,
-    'folder_id': target,
-  });
+  }) async => await _send(
+    'POST',
+    '/me/notes/${operation.name}${operation == NoteOperation.copy ? '?return_ids=1' : ''}',
+    {'note_ids': noteIds, 'folder_ids': folderIds, 'folder_id': target},
+  );
 
   Future<Map<String, dynamic>> me() async => await _send('GET', '/me');
   Future<void> changeLogin(String login) =>
@@ -251,8 +278,11 @@ class Api {
     return json;
   }
 
-  Future<Uint8List> messageFile(String path, int messageId) async {
-    final resp = await _client.get(Uri.parse('$apiUrl$path/$messageId/file'));
+  Future<Uint8List> messageFile(String path, int messageId) =>
+      _download('$path/$messageId/file');
+
+  Future<Uint8List> _download(String path) async {
+    final resp = await _client.get(Uri.parse('$apiUrl$path'));
 
     if (resp.statusCode >= 400) {
       throw ApiException(resp.statusCode, 'не удалось скачать файл');

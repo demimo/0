@@ -62,14 +62,21 @@ func (s *S3) Put(reader io.Reader, size int64, contentType string) (string, erro
 	}
 	key := hex.EncodeToString(b)
 
-	_, err = s.client.PutObject(context.Background(), s.bucket, key, reader, size, minio.PutObjectOptions{
+	return key, s.PutAt(key, reader, size, contentType)
+}
+
+func (s *S3) PutAt(key string, reader io.Reader, size int64, contentType string) error {
+	_, err := s.client.PutObject(context.Background(), s.bucket, key, reader, size, minio.PutObjectOptions{
 		ContentType: contentType,
 	})
-	if err != nil {
-		return "", err
-	}
+	return err
+}
 
-	return key, nil
+func (s *S3) Copy(from, to string) error {
+	_, err := s.client.CopyObject(context.Background(),
+		minio.CopyDestOptions{Bucket: s.bucket, Object: to},
+		minio.CopySrcOptions{Bucket: s.bucket, Object: from})
+	return err
 }
 
 func (s *S3) Get(key string) (io.ReadCloser, error) {

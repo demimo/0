@@ -120,6 +120,7 @@ func (c *Cleanup) Run(before time.Time) error {
 	rows, err := c.db.Query(
 		`SELECT f.id FROM files.files f
 		 WHERE f.created_at < $1
+		   AND NOT EXISTS (SELECT 1 FROM notes.notes n WHERE n.file_id = f.id)
 		   AND NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.avatar_file_id = f.id)
 		   AND NOT EXISTS (SELECT 1 FROM chats.company_messages m WHERE m.file_id = f.id)
 		   AND NOT EXISTS (SELECT 1 FROM chats.direct_messages m WHERE m.file_id = f.id)
@@ -146,5 +147,45 @@ func (c *Cleanup) Run(before time.Time) error {
 		return err
 	}
 
-	return c.fileService.Delete(ids)
+	if err := c.fileService.Delete(ids); err != nil {
+		return err
+	}
+	return c.cleanDrive(before)
+}
+
+func (c *Cleanup) cleanDrive(before time.Time) error {
+	tx, err := c.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Незавершённые записи S3 держат блокировку на своей заявке.
+	// Если очистка прервётся, повторный DELETE в S3 безопасен.
+	rows, err := tx.Query(`SELECT key FROM notes.retired_objects
+		WHERE retired_at < $1 ORDER BY retired_at LIMIT 500 FOR UPDATE SKIP LOCKED`, before)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var deleted []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return err
+		}
+		if err := c.fileService.DeleteObject(key); err != nil {
+			log.Printf("очистка объекта диска: %v", err)
+			continue
+		}
+		deleted = append(deleted, key)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(deleted) > 0 {
+		if _, err := tx.Exec("DELETE FROM notes.retired_objects WHERE key=ANY($1)", deleted); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../note_tree.dart';
 import '../notes.dart';
 import '../widgets/workspace.dart';
 import 'companies_screen.dart';
@@ -9,10 +10,11 @@ import 'home_screen.dart';
 import 'messages_screen.dart';
 import 'notes_list.dart';
 import 'notes_screen.dart';
+import 'quick_open.dart';
 import 'tasks_screen.dart';
 
 enum _Section {
-  notes('Заметки', Icons.description_outlined, LogicalKeyboardKey.digit1),
+  notes('Файлы', Icons.folder_outlined, LogicalKeyboardKey.digit1),
   tasks('Задачи', Icons.task_alt, LogicalKeyboardKey.digit2),
   messages('Сообщения', Icons.forum_outlined, LogicalKeyboardKey.digit3),
   companies('Компании', Icons.business_outlined, LogicalKeyboardKey.digit4),
@@ -46,7 +48,27 @@ class _ShellScreenState extends State<ShellScreen> {
   final _pages = GlobalKey<NavigatorState>();
   final _themeMenu = GlobalKey<PopupMenuButtonState<ThemeMode>>();
   final _editor = FocusNode();
-  late final Notes _notes = Notes(widget.api);
+  late final Notes _notes = Notes(widget.api, onMessage: _message);
+
+  void _message(String message, bool canUndo) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 6),
+          behavior: SnackBarBehavior.floating,
+          width: MediaQuery.sizeOf(context).width >= 520 ? 460 : null,
+          persist: false,
+          showCloseIcon: true,
+          action: canUndo
+              ? SnackBarAction(label: 'Отменить', onPressed: _notes.undo)
+              : null,
+        ),
+      );
+  }
+
   Route<void>? _page;
   bool _collapsed = false;
   bool _showDetail = true;
@@ -79,6 +101,37 @@ class _ShellScreenState extends State<ShellScreen> {
           (focus != null && ModalRoute.of(focus) is PopupRoute)) {
         return KeyEventResult.ignored;
       }
+      final keys = HardwareKeyboard.instance;
+      if (_page == null &&
+          (keys.isControlPressed || keys.isMetaPressed) &&
+          !keys.isAltPressed &&
+          (_selected == _Section.notes || _selected == null)) {
+        if (event.physicalKey == PhysicalKeyboardKey.keyP ||
+            event.logicalKey == LogicalKeyboardKey.keyP) {
+          _find();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.tab &&
+            _notes.tabs.length > 1) {
+          final tabs = _notes.tabs;
+          final index = tabs.indexOf(_notes.id ?? -1);
+          _notes.switchTab(
+            tabs[(index + (keys.isShiftPressed ? -1 : 1)) % tabs.length],
+          );
+          return KeyEventResult.handled;
+        }
+      }
+      if ((_selected == _Section.notes || _selected == null) &&
+          _page == null &&
+          !_editor.hasFocus &&
+          (keys.isControlPressed || keys.isMetaPressed) &&
+          !keys.isShiftPressed &&
+          !keys.isAltPressed &&
+          (event.logicalKey == LogicalKeyboardKey.keyZ ||
+              event.physicalKey == PhysicalKeyboardKey.keyZ)) {
+        _notes.undo();
+        return KeyEventResult.handled;
+      }
       for (final binding in _shortcuts.entries) {
         if (binding.key.accepts(event, HardwareKeyboard.instance)) {
           binding.value();
@@ -99,6 +152,12 @@ class _ShellScreenState extends State<ShellScreen> {
       });
     }
     if (!dismissed && _selected != null && !_collapsed) {
+      if (_selected == _Section.notes &&
+          (!_compact || !_showDetail) &&
+          _notes.showingTrash) {
+        _notes.showFiles();
+        return KeyEventResult.handled;
+      }
       if (_selected == _Section.notes &&
           (!_compact || !_showDetail) &&
           _notes.tree.cancelSelection()) {
@@ -159,7 +218,37 @@ class _ShellScreenState extends State<ShellScreen> {
 
   void _newNote() => _openNote(null, _notes.tree.currentFolder);
 
+  Future<void> _find() async {
+    if (_notes.opening) return;
+    final ref = await showDialog<NoteRef>(
+      context: context,
+      builder: (_) => QuickOpen(tree: _notes.tree),
+    );
+    if (!mounted || ref == null) return;
+    if (ref.folder) {
+      _showFiles();
+      _notes.tree.reveal(ref);
+    } else {
+      await _openNote(ref.id);
+      if (!mounted || _notes.id != ref.id) return;
+      _notes.tree.reveal(ref);
+      if (!_notes.isFile) _editor.requestFocus();
+    }
+  }
+
+  void _showFiles() {
+    _notes.showFiles();
+    _desktop();
+    setState(() {
+      _selected = _Section.notes;
+      _collapsed = false;
+      _showDetail = false;
+    });
+  }
+
   Future<void> _openNote([int? id, int? folderId]) async {
+    if (_notes.opening) return;
+    _notes.showFiles();
     _desktop();
     setState(() {
       _selected = _Section.notes;
@@ -169,7 +258,7 @@ class _ShellScreenState extends State<ShellScreen> {
     try {
       final opened = await _notes.open(id, folderId);
       if (!mounted || !opened || _page != null) return;
-      if (id == null || _compact) _editor.requestFocus();
+      if (!_notes.isFile && (id == null || _compact)) _editor.requestFocus();
     } catch (e) {
       if (!mounted) return;
       setState(() => _showDetail = false);
@@ -177,8 +266,8 @@ class _ShellScreenState extends State<ShellScreen> {
         SnackBar(
           content: Text(
             e is ApiException && e.status == 404
-                ? 'Заметка больше недоступна'
-                : 'Не удалось открыть заметку',
+                ? 'Файл больше недоступен'
+                : 'Не удалось открыть файл',
           ),
         ),
       );
@@ -204,7 +293,11 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   Widget? _sidebar() => switch (_selected) {
-    _Section.notes => NotesList(notes: _notes, onOpen: _openNote),
+    _Section.notes => NotesList(
+      notes: _notes,
+      onOpen: _openNote,
+      onFind: _find,
+    ),
     _Section.tasks => TasksScreen(api: widget.api, onOpen: _openPage),
     _Section.messages => MessagesScreen(api: widget.api, onOpen: _openPage),
     _Section.companies => CompaniesScreen(api: widget.api, onOpen: _openPage),
@@ -269,6 +362,8 @@ class _ShellScreenState extends State<ShellScreen> {
                             notes: _notes,
                             focus: _editor,
                             onNew: _newNote,
+                            onFind: _find,
+                            onShowFiles: _showFiles,
                             onShowList: () => _select(_Section.notes),
                           ),
                         ),

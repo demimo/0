@@ -16,7 +16,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-func storedFiles(t *testing.T) int {
+func storageClient(t *testing.T) *minio.Client {
 	t.Helper()
 
 	endpoint := envValue("S3_ENDPOINT")
@@ -28,6 +28,12 @@ func storedFiles(t *testing.T) int {
 		t.Fatal(err)
 	}
 
+	return client
+}
+
+func storedFiles(t *testing.T) int {
+	t.Helper()
+	client := storageClient(t)
 	count := 0
 	for object := range client.ListObjects(context.Background(), envValue("S3_BUCKET"), minio.ListObjectsOptions{}) {
 		if object.Err != nil {

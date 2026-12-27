@@ -33,7 +33,7 @@ type querier interface {
 }
 
 func folders(db querier, profileID int64) ([]models.Folder, error) {
-	rows, err := db.Query(`SELECT id, parent_id, name FROM folders WHERE profile_id = $1 ORDER BY name, id`, profileID)
+	rows, err := db.Query(`SELECT id, parent_id, name FROM folders WHERE profile_id = $1 AND deleted_at IS NULL ORDER BY name, id`, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,21 +52,31 @@ func folders(db querier, profileID int64) ([]models.Folder, error) {
 
 func (r *NoteRepo) CreateFolder(profileID int64, parentID *int64, name string) (*models.Folder, error) {
 	var folder models.Folder
-	err := r.db.QueryRow(
-		`WITH init AS (
-			INSERT INTO counters (profile_id, last_number) VALUES ($1, 0)
-			ON CONFLICT DO NOTHING
-		)
-		INSERT INTO folders (profile_id, parent_id, name) VALUES ($1, $2, $3)
-		RETURNING id, parent_id, name`, profileID, parentID, name,
-	).Scan(&folder.ID, &folder.ParentID, &folder.Name)
-	return &folder, mapFolderError(err)
+	err := r.change(profileID, func(tx *driveTx) error {
+		if err := checkFolder(tx.Tx, profileID, parentID); err != nil {
+			return err
+		}
+		err := tx.QueryRow(
+			`INSERT INTO folders (profile_id, parent_id, name) VALUES ($1, $2, $3)
+			RETURNING id, parent_id, name`, profileID, parentID, name,
+		).Scan(&folder.ID, &folder.ParentID, &folder.Name)
+		if err != nil {
+			return err
+		}
+		return tx.sync(models.Selection{FolderIDs: []int64{folder.ID}}, false)
+	})
+	return &folder, err
 }
 
 func (r *NoteRepo) RenameFolder(profileID, id int64, name string) error {
-	err := r.db.QueryRow(
-		`UPDATE folders SET name = $3 WHERE profile_id = $1 AND id = $2 RETURNING id`,
-		profileID, id, name,
-	).Scan(&id)
-	return mapFolderError(err)
+	return r.change(profileID, func(tx *driveTx) error {
+		err := tx.QueryRow(
+			`UPDATE folders SET name = $3 WHERE profile_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING id`,
+			profileID, id, name,
+		).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return tx.sync(models.Selection{FolderIDs: []int64{id}}, false)
+	})
 }

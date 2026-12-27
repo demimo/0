@@ -1,11 +1,27 @@
 package service
 
 import (
+	"database/sql"
 	"errors"
 	"io"
 
 	"backend/internal/file/models"
+	"backend/internal/file/repository"
 )
+
+func (s *FileService) CheckSpace(tx *sql.Tx, authorID, delta int64) error {
+	if delta <= 0 {
+		return nil
+	}
+	used, err := repository.UsageForUpdate(tx, authorID)
+	if err != nil {
+		return err
+	}
+	if delta > s.quota-used {
+		return quotaExceeded(used, s.quota)
+	}
+	return nil
+}
 
 func (s *FileService) Usage(authorID int64) (used, quota int64, err error) {
 	used, err = s.fileRepo.Usage(authorID)
@@ -13,6 +29,11 @@ func (s *FileService) Usage(authorID int64) (used, quota int64, err error) {
 }
 
 func (s *FileService) Save(authorID int64, upload models.Upload) (*models.File, error) {
+	return s.SaveLinked(authorID, upload, nil)
+}
+
+// Ссылка и файл становятся видны фоновой очистке одновременно.
+func (s *FileService) SaveLinked(authorID int64, upload models.Upload, link func(*sql.Tx, *models.File) error) (*models.File, error) {
 	if upload.Reader == nil || upload.Size < 0 {
 		return nil, ErrInvalidUpload
 	}
@@ -28,7 +49,7 @@ func (s *FileService) Save(authorID int64, upload models.Upload) (*models.File, 
 			return "", quotaExceeded(used, s.quota)
 		}
 		return s.storage.Put(upload.Reader, upload.Size, upload.Type)
-	})
+	}, link)
 	if err != nil {
 
 		if file.Key != "" {
@@ -57,6 +78,10 @@ func (s *FileService) Open(id int64) (*models.File, io.ReadCloser, error) {
 		return nil, nil, err
 	}
 	return file, reader, nil
+}
+
+func (s *FileService) DeleteObject(key string) error {
+	return s.storage.Delete(key)
 }
 
 func (s *FileService) Delete(ids []int64) error {

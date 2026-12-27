@@ -27,8 +27,16 @@ Future<String?> noteNameDialog(
             maxLength: 120,
             decoration: const InputDecoration(labelText: 'Название'),
             onChanged: (value) => name = value,
-            validator: (value) =>
-                value!.trim().isEmpty ? 'Введите название' : null,
+            validator: (value) {
+              final name = value!.trim();
+              if (name.isEmpty) return 'Введите название';
+              if (name == '.' ||
+                  name == '..' ||
+                  name.contains(RegExp(r'[/\\]'))) {
+                return 'Укажите имя без пути';
+              }
+              return null;
+            },
             onFieldSubmitted: (_) => submit(),
           ),
         ),
@@ -54,10 +62,8 @@ Future<bool> confirmNoteDelete(
   int count = 1,
 }) async {
   final title = count > 1
-      ? 'Удалить выбранные элементы ($count)?'
-      : folders
-      ? 'Удалить папку?'
-      : 'Удалить заметку?';
+      ? 'Переместить в корзину ($count)?'
+      : 'Переместить в корзину?';
   return await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -65,8 +71,8 @@ Future<bool> confirmNoteDelete(
           content: Text(
             [
               if (name != null) '«$name»',
-              if (folders) 'Все вложенные папки и заметки тоже будут удалены.',
-              'Восстановить данные будет невозможно.',
+              if (folders) 'Вложенные папки и файлы тоже попадут в корзину.',
+              'Данные можно будет восстановить из корзины.',
             ].join('\n'),
           ),
           actions: [

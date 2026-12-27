@@ -71,8 +71,8 @@ func main() {
 		{"users", usermigrations.FS},
 		{"companies", companymigrations.FS},
 		{"tasks", taskmigrations.FS},
-		{"notes", notemigrations.FS},
 		{"files", filemigrations.FS},
+		{"notes", notemigrations.FS},
 		{"chats", chatmigrations.FS},
 	}
 	for _, m := range modules {
@@ -128,7 +128,11 @@ func main() {
 	taskService := taskservice.NewTaskService(companyTaskRepo, personalTaskRepo, companyService)
 	taskHandler := taskhandler.NewTaskHandler(taskService)
 
-	noteHandler := notehandler.NewNoteHandler(noterepository.NewNoteRepo(noteDB))
+	noteRepo := noterepository.NewNoteRepo(noteDB, fileStorage, fileService)
+	if err := noteRepo.MigrateObjects(); err != nil {
+		log.Fatalf("перенос заметок в S3: %v", err)
+	}
+	noteHandler := notehandler.NewNoteHandler(noteRepo)
 
 	companyTaskMessageRepo := chatrepository.NewCompanyTaskMessageRepo(chatDB)
 	companyMessageRepo := chatrepository.NewCompanyMessageRepo(chatDB)
@@ -204,6 +208,11 @@ func main() {
 
 	mux.HandleFunc("GET /me/notes", requireAuth(noteHandler.List))
 	mux.HandleFunc("POST /me/notes", requireAuth(noteHandler.Create))
+	mux.HandleFunc("POST /me/notes/upload", requireAuth(noteHandler.Upload))
+	mux.HandleFunc("GET /me/notes/{id}/file", requireAuth(noteHandler.Download))
+	mux.HandleFunc("GET /me/notes/trash", requireAuth(noteHandler.Trash))
+	mux.HandleFunc("POST /me/notes/restore", requireAuth(noteHandler.Apply(noterepository.Restore)))
+	mux.HandleFunc("POST /me/notes/purge", requireAuth(noteHandler.Apply(noterepository.Purge)))
 	mux.HandleFunc("GET /me/notes/{id}", requireAuth(noteHandler.Get))
 	mux.HandleFunc("PUT /me/notes/{id}", requireAuth(noteHandler.Update))
 	mux.HandleFunc("DELETE /me/notes/{id}", requireAuth(noteHandler.Delete))

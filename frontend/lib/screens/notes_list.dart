@@ -8,15 +8,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../dates.dart';
+import '../file_type.dart';
 import '../note_tree.dart';
 import '../notes.dart';
+import 'file_view.dart';
 import 'note_dialogs.dart';
 import 'selectable_note_list.dart';
+import 'trash_list.dart';
 
 enum _Action {
   open('Открыть', Icons.open_in_new, 'Enter'),
   newNote('Новая заметка', Icons.note_add_outlined, 'Alt+N'),
   newFolder('Новая папка', Icons.create_new_folder_outlined),
+  upload('Загрузить файлы', Icons.upload_file_outlined),
+  download('Скачать', Icons.download_outlined),
   cut('Вырезать', Icons.content_cut, 'Ctrl+X'),
   copy('Копировать', Icons.content_copy, 'Ctrl+C'),
   paste('Вставить', Icons.content_paste, 'Ctrl+V'),
@@ -31,8 +36,14 @@ enum _Action {
 }
 
 class NotesList extends StatefulWidget {
-  const NotesList({super.key, required this.notes, required this.onOpen});
+  const NotesList({
+    super.key,
+    required this.notes,
+    required this.onOpen,
+    this.onFind,
+  });
   final Notes notes;
+  final VoidCallback? onFind;
   final void Function([int? id, int? folderId]) onOpen;
 
   @override
@@ -68,6 +79,7 @@ class _NotesListState extends State<NotesList> {
   }
 
   void _tap(NoteRef? ref) {
+    if (notes.opening) return;
     _focus.requestFocus();
     final keys = HardwareKeyboard.instance;
     final toggle = keys.isControlPressed || keys.isMetaPressed;
@@ -86,6 +98,8 @@ class _NotesListState extends State<NotesList> {
     int? destination,
     Set<NoteRef>? dragged,
   }) async {
+    if (notes.opening || notes.showingTrash) return;
+    _focus.requestFocus();
     final refs = dragged ?? tree.selected.toSet();
     final one = refs.singleOrNull;
     final target = dragged != null ? destination : tree.currentFolder;
@@ -97,21 +111,36 @@ class _NotesListState extends State<NotesList> {
           widget.onOpen(null, target);
         case _Action.newFolder:
           final name = await noteNameDialog(context, 'Новая папка');
-          if (mounted && name != null) await tree.createFolder(name, target);
+          if (mounted && name != null) await notes.createFolder(name, target);
+        case _Action.upload:
+          await pickFiles(context, notes, target);
+        case _Action.download:
+          if (one == null) return;
+          if (notes.id == one.id && !await notes.save()) return;
+          if (!mounted) return;
+          final item = tree.items[one.id]!;
+          await saveFile(
+            context,
+            notes.api,
+            one.id,
+            tree.filename(one.id),
+            item['file_type'] ?? 'text/plain',
+          );
         case _Action.rename:
           if (one == null) return;
           final initial = tree.name(one);
           final name = await noteNameDialog(
             context,
-            one.folder ? 'Переименовать папку' : 'Переименовать заметку',
+            one.folder
+                ? 'Переименовать папку'
+                : tree.items[one.id]?['editable'] != true &&
+                      tree.items[one.id]?['file_type'] != null
+                ? 'Переименовать файл'
+                : 'Переименовать заметку',
             initial: initial,
           );
           if (!mounted || name == null || name == initial) return;
-          if (!one.folder && notes.id == one.id) {
-            notes.rename(name);
-          } else {
-            await tree.rename(one, name);
-          }
+          await notes.renameEntry(one, name);
         case _Action.delete:
           if (refs.isEmpty) return;
           final ok = await confirmNoteDelete(
@@ -203,6 +232,14 @@ class _NotesListState extends State<NotesList> {
     final key = event.logicalKey;
     final keys = HardwareKeyboard.instance;
     final ctrl = keys.isControlPressed || keys.isMetaPressed;
+    if (ctrl &&
+        !keys.isShiftPressed &&
+        (key == LogicalKeyboardKey.keyZ ||
+            event.physicalKey == PhysicalKeyboardKey.keyZ)) {
+      if (event is KeyDownEvent) notes.undo();
+      return KeyEventResult.handled;
+    }
+    if (notes.showingTrash) return KeyEventResult.ignored;
     if (!ctrl &&
         const [
           LogicalKeyboardKey.arrowUp,
@@ -277,10 +314,14 @@ class _NotesListState extends State<NotesList> {
       ),
       constraints: const BoxConstraints.tightFor(width: 250),
       items: [
-        if (ref != null && single && !ref.folder) item(_Action.open),
+        if (ref != null && single && !ref.folder) ...[
+          item(_Action.open),
+          item(_Action.download),
+        ],
         if (ref == null || single && ref.folder) ...[
           item(_Action.newNote),
           item(_Action.newFolder),
+          item(_Action.upload),
         ],
         if (ref != null) ...[
           if (single) const PopupMenuDivider(),
@@ -435,6 +476,7 @@ class _NotesListState extends State<NotesList> {
         ? colors.primary
         : colors.onSurface;
     final item = ref.folder ? null : tree.items[ref.id]!;
+    final String? fileType = item?['file_type'];
     final preview = (item?['preview'] as String? ?? '').trim().replaceAll(
       RegExp(r'\s+'),
       ' ',
@@ -459,6 +501,8 @@ class _NotesListState extends State<NotesList> {
           Icon(
             ref.folder
                 ? (open ? Icons.folder_open_outlined : Icons.folder_outlined)
+                : fileType != null
+                ? fileIcon(fileType)
                 : Icons.description_outlined,
             size: 19,
             color: ref.folder ? colors.primary : color,
@@ -469,7 +513,7 @@ class _NotesListState extends State<NotesList> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tree.name(ref),
+                  ref.folder ? tree.name(ref) : tree.filename(ref.id),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -482,7 +526,11 @@ class _NotesListState extends State<NotesList> {
                 ),
                 if (item != null)
                   Text(
-                    preview.isEmpty ? 'Без текста' : preview,
+                    fileType != null && item['editable'] != true
+                        ? fileSizeText(item['file_size'])
+                        : preview.isEmpty
+                        ? 'Без текста'
+                        : preview,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -595,6 +643,12 @@ class _NotesListState extends State<NotesList> {
                 )
               : const SizedBox.shrink(),
         ),
+        if (widget.onFind != null)
+          IconButton(
+            onPressed: notes.opening ? null : widget.onFind,
+            icon: const Icon(Icons.search, size: 19),
+            tooltip: 'Быстрый поиск (Ctrl+P)',
+          ),
         IconButton(
           onPressed: tree.expanded.isEmpty ? null : tree.collapseAll,
           icon: const Icon(Icons.unfold_less, size: 17),
@@ -616,7 +670,7 @@ class _NotesListState extends State<NotesList> {
           ? Padding(
               padding: const EdgeInsets.all(10),
               child: Text(
-                'Здесь появятся ваши заметки',
+                'Здесь появятся ваши файлы',
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -651,35 +705,83 @@ class _NotesListState extends State<NotesList> {
         onKeyEvent: _key,
         child: ListenableBuilder(
           listenable: Listenable.merge([notes, tree]),
-          builder: (context, _) => Scaffold(
-            appBar: AppBar(
-              title: const Text('Заметки'),
-              actions: [
-                IconButton(
-                  tooltip: 'Новая заметка (Alt+N)',
-                  onPressed: () => _run(_Action.newNote),
-                  icon: const Icon(Icons.note_add_outlined, size: 21),
+          builder: (context, _) => notes.showingTrash
+              ? TrashList(notes: notes)
+              : Scaffold(
+                  appBar: AppBar(
+                    title: const Text('Файлы'),
+                    titleSpacing: 12,
+                    actions: [
+                      IconButton(
+                        tooltip: 'Загрузить файлы',
+                        onPressed: notes.opening
+                            ? null
+                            : () => _run(_Action.upload),
+                        icon: const Icon(Icons.upload_file_outlined, size: 21),
+                      ),
+                      IconButton(
+                        tooltip: 'Новая заметка (Alt+N)',
+                        onPressed: notes.opening
+                            ? null
+                            : () => _run(_Action.newNote),
+                        icon: const Icon(Icons.note_add_outlined, size: 21),
+                      ),
+                      IconButton(
+                        tooltip: 'Новая папка',
+                        onPressed: notes.opening
+                            ? null
+                            : () => _run(_Action.newFolder),
+                        icon: const Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 21,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ),
+                  body: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                    child: Column(
+                      children: [
+                        if (notes.uploading != null) ...[
+                          const LinearProgressIndicator(),
+                          Text(
+                            'Загрузка: ${notes.uploading}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        _root(),
+                        if (tree.folderError != null)
+                          _error(tree.folderError!, tree.loadFolders),
+                        Expanded(child: _list()),
+                        const Divider(height: 1),
+                        Row(
+                          children: [
+                            TextButton.icon(
+                              onPressed: notes.opening
+                                  ? null
+                                  : () {
+                                      _focus.requestFocus();
+                                      notes.loadTrash();
+                                    },
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                              label: const Text('Корзина'),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              tooltip: 'Отменить действие (Ctrl+Z)',
+                              onPressed: notes.canUndo && !notes.opening
+                                  ? notes.undo
+                                  : null,
+                              icon: const Icon(Icons.undo, size: 20),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'Новая папка',
-                  onPressed: () => _run(_Action.newFolder),
-                  icon: const Icon(Icons.create_new_folder_outlined, size: 21),
-                ),
-                const SizedBox(width: 6),
-              ],
-            ),
-            body: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-              child: Column(
-                children: [
-                  _root(),
-                  if (tree.folderError != null)
-                    _error(tree.folderError!, tree.loadFolders),
-                  Expanded(child: _list()),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

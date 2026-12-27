@@ -35,9 +35,24 @@ class NoteTree extends ChangeNotifier {
   bool get selecting => _beforeMarquee != null;
   bool _disposed = false;
   String? folderError;
+  int _folderVersion = 0;
 
   String name(NoteRef ref) =>
       ref.folder ? folders[ref.id]!['name'] : items[ref.id]!['title'];
+
+  String filename(int id) =>
+      items[id]?['filename'] ?? items[id]?['title'] ?? '';
+
+  String folderPath(int? id) => [
+    'Корень',
+    for (final dir in ancestors(id).toList().reversed)
+      if (folders.containsKey(dir)) folders[dir]!['name'],
+  ].join(' / ');
+
+  void reveal(NoteRef ref) {
+    expanded.addAll(ancestors(ref.folder ? ref.id : parent(ref)));
+    select(ref);
+  }
 
   int? parent(NoteRef ref) {
     if (ref.folder) return folders[ref.id]?['parent_id'];
@@ -213,9 +228,10 @@ class NoteTree extends ChangeNotifier {
   }
 
   Future<void> loadFolders() async {
+    final version = ++_folderVersion;
     try {
       final list = await api.noteFolders();
-      if (_disposed) return;
+      if (_disposed || version != _folderVersion) return;
       folderError = null;
       folders
         ..clear()
@@ -223,6 +239,7 @@ class NoteTree extends ChangeNotifier {
           list.map((f) => MapEntry(f['id'] as int, f as Map<String, dynamic>)),
         );
     } catch (e) {
+      if (version != _folderVersion) return;
       folderError = e is ApiException
           ? e.message
           : 'Не удалось загрузить папки';
@@ -246,21 +263,21 @@ class NoteTree extends ChangeNotifier {
       if (list.isNotEmpty) page.cursor = list.last['id'];
       page.more = list.isNotEmpty;
     } catch (e) {
-      page.error = e is ApiException
-          ? e.message
-          : 'Не удалось загрузить заметки';
+      page.error = e is ApiException ? e.message : 'Не удалось загрузить файлы';
     } finally {
       page.loading = false;
       if (!_disposed) notifyListeners();
     }
   }
 
-  Future<void> createFolder(String name, int? parentId) async {
+  Future<NoteRef?> createFolder(String name, int? parentId) async {
     final folder = await api.createNoteFolder(name, parentId);
-    if (_disposed) return;
+    if (_disposed) return null;
     folders[folder['id']] = folder;
     expanded.addAll(ancestors(parentId));
-    select(folderRef(folder['id']));
+    final ref = folderRef(folder['id']);
+    select(ref);
+    return ref;
   }
 
   Future<void> rename(NoteRef ref, String name) async {
@@ -268,8 +285,10 @@ class NoteTree extends ChangeNotifier {
       await api.renameNoteFolder(ref.id, name);
       folders[ref.id]?['name'] = name;
     } else {
-      await api.updateNote(ref.id, title: name);
+      final saved = await api.updateNote(ref.id, title: name);
+      items[ref.id]?['updated_at'] = saved['updated_at'];
       items[ref.id]?['title'] = name;
+      items[ref.id]?['filename'] = saved['filename'];
     }
     if (!_disposed) notifyListeners();
   }
@@ -300,52 +319,105 @@ class NoteTree extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> apply(
+  Future<Set<NoteRef>> apply(
     NoteOperation action,
-    Set<NoteRef> refs,
+    Set<NoteRef> refs, [
     int? target,
-  ) async {
-    final entries = roots(refs).toList();
-    final folderIds = [
-      for (final ref in entries)
-        if (ref.folder) ref.id,
-    ];
-    final noteIds = [
-      for (final ref in entries)
-        if (!ref.folder) ref.id,
-    ];
-    await api.changeNotes(
+  ]) async {
+    final entries =
+        action == NoteOperation.restore || action == NoteOperation.purge
+        ? refs
+        : roots(refs).toSet();
+    final result = await api.changeNotes(
       action,
-      noteIds: noteIds,
-      folderIds: folderIds,
+      noteIds: [
+        for (final ref in entries)
+          if (!ref.folder) ref.id,
+      ],
+      folderIds: [
+        for (final ref in entries)
+          if (ref.folder) ref.id,
+      ],
       target: target,
     );
-    if (_disposed) return;
+    if (_disposed) return {};
     switch (action) {
       case NoteOperation.delete:
-        remove(refs);
-        return;
+        remove(entries);
       case NoteOperation.move:
-        for (final id in folderIds) {
-          folders[id]!['parent_id'] = target;
-        }
-        for (final id in noteIds) {
-          items[id]!['folder_id'] = target;
-        }
-        if (cut) clipboard.removeAll(refs);
-        selected
-          ..clear()
-          ..addAll(entries);
-        _anchor = selected.firstOrNull;
+        _moved({target: entries});
       case NoteOperation.copy:
-        if (folderIds.isNotEmpty) await loadFolders();
-        if (_disposed) return;
-        if (noteIds.isNotEmpty) {
+        final copies = <NoteRef>{
+          for (final id in result?['note_ids'] ?? []) noteRef(id),
+          for (final id in result?['folder_ids'] ?? []) folderRef(id),
+        };
+        if (entries.any((e) => e.folder)) await loadFolders();
+        if (_disposed) return {};
+        expanded.addAll(ancestors(target));
+        if (entries.any((e) => !e.folder)) {
           pages.remove(target);
-          unawaited(loadMore(target));
+          await loadMore(target);
+        } else {
+          notifyListeners();
         }
+        return copies;
+      case NoteOperation.restore:
+        _folderVersion++;
+        folderError = null;
+        folders.clear();
+        for (final folder in result!['folders']) {
+          folders[folder['id']] = folder;
+        }
+        for (final item in result['items']) {
+          items[item['id']] = item;
+        }
+        for (final ref in entries) {
+          expanded.addAll(ancestors(parent(ref)));
+        }
+        notifyListeners();
+      case NoteOperation.purge:
+        break;
     }
-    expanded.addAll(ancestors(target));
+    return entries;
+  }
+
+  Future<void> moveBack(Map<int?, Set<NoteRef>> groups) async {
+    await api.moveGroups([
+      for (final group in groups.entries)
+        {
+          'folder_id': group.key,
+          'note_ids': [
+            for (final ref in group.value)
+              if (!ref.folder) ref.id,
+          ],
+          'folder_ids': [
+            for (final ref in group.value)
+              if (ref.folder) ref.id,
+          ],
+        },
+    ]);
+    if (!_disposed) _moved(groups);
+  }
+
+  void _moved(Map<int?, Set<NoteRef>> groups) {
+    selected.clear();
+    for (final group in groups.entries) {
+      for (final ref in group.value) {
+        if (ref.folder) {
+          folders[ref.id]!['parent_id'] = group.key;
+        } else {
+          if (items.containsKey(ref.id)) {
+            items[ref.id]!['folder_id'] = group.key;
+          } else {
+            pages.remove(group.key);
+          }
+        }
+      }
+      if (cut) clipboard.removeAll(group.value);
+      selected.addAll(group.value);
+      expanded.addAll(ancestors(group.key));
+    }
+    _anchor = selected.firstOrNull;
     notifyListeners();
   }
 

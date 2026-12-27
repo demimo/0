@@ -15,50 +15,65 @@ const (
 	Move Operation = iota
 	Copy
 	Delete
+	Restore
+	Purge
 )
 
-// Apply меняет всё выделение в одной транзакции. Блокировка общая для
-// профиля: два одновременных переноса A в B и B в A не должны создать цикл.
-func (r *NoteRepo) Apply(profileID int64, op Operation, selection models.Selection, target *int64) error {
-	tx, err := r.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	err = tx.QueryRow(`SELECT profile_id FROM counters WHERE profile_id = $1 FOR UPDATE`, profileID).Scan(&profileID)
-	if err != nil {
-		return err
-	}
-
-	var tree []models.Folder
-	if len(selection.FolderIDs) != 0 {
-		tree, err = folders(tx, profileID)
-		if err != nil {
-			return err
+// Для отмены группового переноса возвращаем элементы в разные папки
+// в одной транзакции. После каждого шага проверяем уже изменённое дерево.
+func (r *NoteRepo) Apply(profileID int64, op Operation, groups []models.Destination) (any, error) {
+	var result any
+	err := r.change(profileID, func(drive *driveTx) error {
+		tx := drive.Tx
+		var affected models.Selection
+		for _, group := range groups {
+			s, target := group.Selection, group.FolderID
+			if op == Restore || op == Purge {
+				var err error
+				result, err = changeTrash(tx, profileID, s, op)
+				if err == nil && op == Restore {
+					return drive.sync(s, false)
+				}
+				return err
+			}
+			if err := checkFolder(tx, profileID, target); err != nil {
+				return err
+			}
+			var tree []models.Folder
+			if len(s.FolderIDs) != 0 {
+				var err error
+				tree, err = folders(tx, profileID)
+				if err != nil {
+					return err
+				}
+			}
+			roots, err := selectionRoots(tx, profileID, tree, s, target)
+			if err != nil {
+				return err
+			}
+			switch op {
+			case Move:
+				_, err = tx.Exec(`UPDATE folders SET parent_id = $3 WHERE profile_id = $1 AND id = ANY($2)`, profileID, roots.FolderIDs, target)
+				if err == nil {
+					_, err = tx.Exec(`UPDATE notes SET folder_id = $3 WHERE profile_id = $1 AND id = ANY($2)`, profileID, roots.NoteIDs, target)
+				}
+			case Copy:
+				var created models.Selection
+				err = copySelection(tx, profileID, tree, roots, target, &created)
+				result = created
+				roots = created
+			case Delete:
+				err = trash(tx, profileID, roots)
+			}
+			if err != nil {
+				return err
+			}
+			affected.FolderIDs = append(affected.FolderIDs, roots.FolderIDs...)
+			affected.NoteIDs = append(affected.NoteIDs, roots.NoteIDs...)
 		}
-	}
-	roots, err := selectionRoots(tx, profileID, tree, selection, target)
-	if err != nil {
-		return err
-	}
-	switch op {
-	case Move:
-		_, err = tx.Exec(`UPDATE folders SET parent_id = $3 WHERE profile_id = $1 AND id = ANY($2)`, profileID, roots.FolderIDs, target)
-		if err == nil {
-			_, err = tx.Exec(`UPDATE notes SET folder_id = $3 WHERE profile_id = $1 AND id = ANY($2)`, profileID, roots.NoteIDs, target)
-		}
-	case Copy:
-		err = copySelection(tx, profileID, tree, roots, target)
-	case Delete:
-		_, err = tx.Exec(`DELETE FROM notes WHERE profile_id = $1 AND id = ANY($2)`, profileID, roots.NoteIDs)
-		if err == nil {
-			_, err = tx.Exec(`DELETE FROM folders WHERE profile_id = $1 AND id = ANY($2)`, profileID, roots.FolderIDs)
-		}
-	}
-	if err != nil {
-		return mapFolderError(err)
-	}
-	return tx.Commit()
+		return drive.sync(affected, op == Copy)
+	})
+	return result, err
 }
 
 // Дочерние элементы выбранной папки уже переносятся вместе с ней.
@@ -95,7 +110,7 @@ func selectionRoots(tx *sql.Tx, profileID int64, tree []models.Folder, s models.
 	if len(s.NoteIDs) == 0 {
 		return roots, nil
 	}
-	rows, err := tx.Query(`SELECT id, folder_id FROM notes WHERE profile_id = $1 AND id = ANY($2) FOR UPDATE`, profileID, s.NoteIDs)
+	rows, err := tx.Query(`SELECT id, folder_id FROM notes WHERE profile_id = $1 AND id = ANY($2) AND deleted_at IS NULL FOR UPDATE`, profileID, s.NoteIDs)
 	if err != nil {
 		return roots, err
 	}
@@ -121,12 +136,28 @@ func selectionRoots(tx *sql.Tx, profileID int64, tree []models.Folder, s models.
 	return roots, nil
 }
 
-func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots models.Selection, target *int64) error {
-	_, err := tx.Exec(
-		`INSERT INTO notes (profile_id, folder_id, title, content)
-		 SELECT profile_id, $3, CASE WHEN folder_id IS NOT DISTINCT FROM $3 THEN left(title, 112) || ' (копия)' ELSE title END, content
-		 FROM notes WHERE profile_id = $1 AND id = ANY($2) ORDER BY id`, profileID, roots.NoteIDs, target)
-	if err != nil || len(roots.FolderIDs) == 0 {
+func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots models.Selection, target *int64, created *models.Selection) error {
+	rows, err := tx.Query(
+		`INSERT INTO notes (profile_id, folder_id, title, content, file_id, editable, preview)
+		 SELECT profile_id, $3, CASE
+			WHEN folder_id IS DISTINCT FROM $3 THEN title
+			WHEN NOT editable THEN 'Копия ' || right(title, 114)
+			WHEN lower(right(title, 4)) = '.txt' THEN left(left(title, -4), 108) || ' (копия).txt'
+			ELSE left(title, 112) || ' (копия)'
+		 END, '', file_id, editable, preview
+		 FROM notes WHERE profile_id = $1 AND id = ANY($2) ORDER BY id RETURNING id`, profileID, roots.NoteIDs, target)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		created.NoteIDs = append(created.NoteIDs, id)
+	}
+	if err := rows.Err(); err != nil || len(roots.FolderIDs) == 0 {
 		return err
 	}
 
@@ -142,8 +173,8 @@ func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots mode
 			taken[f.Name] = true
 		}
 	}
-	// Обходим от родителей к детям. Тексты копируем внутри БД, включая
-	// заметки, которые клиент ещё не загрузил.
+	// Обходим от родителей к детям. До записи в S3 file_id хранит
+	// ссылку на исходный объект, в том числе для незагруженных клиентом заметок.
 	queue := roots.FolderIDs
 	copies := make(map[int64]int64)
 	for len(queue) > 0 {
@@ -151,7 +182,8 @@ func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots mode
 		queue = queue[1:]
 		f := byID[id]
 		parent, name := target, f.Name
-		if f.ParentID != nil && copies[*f.ParentID] != 0 {
+		isRoot := f.ParentID == nil || copies[*f.ParentID] == 0
+		if !isRoot {
 			p := copies[*f.ParentID]
 			parent = &p
 		} else {
@@ -167,9 +199,12 @@ func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots mode
 		if err != nil {
 			return err
 		}
+		if isRoot {
+			created.FolderIDs = append(created.FolderIDs, newID)
+		}
 		_, err = tx.Exec(
-			`INSERT INTO notes (profile_id, folder_id, title, content)
-			 SELECT profile_id, $3, title, content FROM notes WHERE profile_id = $1 AND folder_id = $2 ORDER BY id`, profileID, id, newID)
+			`INSERT INTO notes (profile_id, folder_id, title, content, file_id, editable, preview)
+			 SELECT profile_id, $3, title, '', file_id, editable, preview FROM notes WHERE profile_id = $1 AND folder_id = $2 ORDER BY id`, profileID, id, newID)
 		if err != nil {
 			return err
 		}

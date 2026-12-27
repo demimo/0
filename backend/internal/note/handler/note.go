@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"backend/internal/note/models"
 	"backend/internal/note/repository"
 	"backend/internal/platform"
 )
@@ -38,7 +40,8 @@ func (h *NoteHandler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		folderID = &id
 	}
-	list, err := h.repo.List(platform.CurrentProfileID(r), beforeID, limit, folderID)
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	list, err := h.repo.List(platform.CurrentProfileID(r), beforeID, limit, folderID, query)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -82,7 +85,7 @@ func (h *NoteHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func validName(name string) bool {
-	return name != "" && utf8.RuneCountInString(name) <= 120 && !strings.ContainsAny(name, "\r\n\x00")
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\") && utf8.RuneCountInString(name) <= 120 && !strings.ContainsAny(name, "\r\n\x00")
 }
 
 func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -92,8 +95,9 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Title   *string `json:"title"`
-		Content *string `json:"content"`
+		Title       *string    `json:"title"`
+		Content     *string    `json:"content"`
+		IfUpdatedAt *time.Time `json:"if_updated_at"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.Title == nil && req.Content == nil) {
 		platform.BadRequest(w, "нужно передать title или content")
@@ -110,7 +114,7 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 		platform.BadRequest(w, "неверное содержимое заметки")
 		return
 	}
-	note, err := h.repo.Update(platform.CurrentProfileID(r), id, req.Title, req.Content)
+	note, err := h.repo.Update(platform.CurrentProfileID(r), id, req.Title, req.Content, req.IfUpdatedAt)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -124,7 +128,8 @@ func (h *NoteHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		platform.BadRequest(w, "неверный id")
 		return
 	}
-	if err := h.repo.Delete(platform.CurrentProfileID(r), id); err != nil {
+	group := models.Destination{Selection: models.Selection{NoteIDs: []int64{id}}}
+	if _, err := h.repo.Apply(platform.CurrentProfileID(r), repository.Delete, []models.Destination{group}); err != nil {
 		platform.WriteError(w, err)
 		return
 	}
