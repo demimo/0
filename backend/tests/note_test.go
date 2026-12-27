@@ -16,12 +16,12 @@ func TestNotes(t *testing.T) {
 	expect(t, "пустой список", a.do("GET", path, nil), http.StatusOK)
 	first := a.do("POST", path, map[string]string{})
 	expect(t, "создание", first, http.StatusCreated)
-	if first.body["title"] != "Untitled-1" || first.body["content"] != "" {
+	if first.body["title"] != "Untitled-1" || first.body["file_size"] != float64(0) {
 		t.Fatalf("пустая заметка: %v", first.body)
 	}
 	item := fmt.Sprintf("%s/%.0f", path, first.body["id"])
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
-		expect(t, "чужая заметка "+method, b.do(method, item, map[string]string{"content": "x"}), http.StatusNotFound)
+		expect(t, "чужая заметка "+method, b.do(method, item, map[string]string{"title": "x"}), http.StatusNotFound)
 	}
 	if len(b.do("GET", path, nil).list) != 0 {
 		t.Fatal("в списке есть чужая заметка")
@@ -31,15 +31,15 @@ func TestNotes(t *testing.T) {
 	}
 
 	expect(t, "пустой заголовок", a.do("PUT", item, map[string]string{"title": "  "}), http.StatusBadRequest)
-	expect(t, "изменение текста", a.do("PUT", item, map[string]string{"content": content}), http.StatusOK)
+	expect(t, "изменение текста", a.do("PUT", item, a.noteText(content)), http.StatusOK)
 	expect(t, "переименование", a.do("PUT", item, map[string]string{"title": " План "}), http.StatusOK)
 	saved := a.do("GET", item, nil)
 	expect(t, "чтение", saved, http.StatusOK)
-	if saved.body["content"] != content || saved.body["title"] != "План" {
+	if a.readText(saved) != content || saved.body["title"] != "План" {
 		t.Fatalf("потеря данных: %v", saved.body)
 	}
 
-	second := a.do("POST", path, map[string]string{"content": strings.Repeat("я", 200)})
+	second := a.do("POST", path, a.noteText(strings.Repeat("я", 200)))
 	if second.body["title"] != "Untitled-2" {
 		t.Fatal("неверная нумерация")
 	}
@@ -55,8 +55,8 @@ func TestNotes(t *testing.T) {
 	if len(older.list) != 1 || older.list[0].(map[string]any)["id"] != first.body["id"] {
 		t.Fatal("неверное продолжение списка")
 	}
-	expect(t, "очистка текста", a.do("PUT", item, map[string]string{"content": ""}), http.StatusOK)
-	if a.do("GET", item, nil).body["content"] != "" {
+	expect(t, "очистка текста", a.do("PUT", item, a.noteText("")), http.StatusOK)
+	if a.readText(a.do("GET", item, nil)) != "" {
 		t.Fatal("текст не очищен")
 	}
 	expect(t, "удаление", a.do("DELETE", item, nil), http.StatusNoContent)

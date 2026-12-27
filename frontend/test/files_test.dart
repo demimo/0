@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'drive_client.dart';
+
 http.Response json(Object data) =>
     http.Response.bytes(utf8.encode(jsonEncode(data)), 200);
 
@@ -130,34 +132,28 @@ void main() {
       var uploads = 0;
       final messages = <String>[];
       final notes = Notes(
-        Api(
-          MockClient((r) async {
-            if (r.url.path == '/me/notes/upload') {
-              expect(
-                r.headers['content-type'],
-                contains('multipart/form-data'),
-              );
-              final body = utf8.decode(r.bodyBytes);
-              expect(body, contains('name="folder_id"\r\n\r\n7'));
-              expect(body, contains('name="file"'));
-              uploads++;
-              if (uploads == 2) return http.Response('{"error":"quota"}', 413);
-              return json(file);
-            }
-            if (r.url.path == '/me/notes/delete') {
-              expect(jsonDecode(r.body)['note_ids'], [12]);
-              return http.Response('', 204);
-            }
-            expect(r.url.path, '/me/notes/12');
-            if (r.method == 'PUT') {
-              final fields = jsonDecode(r.body) as Map<String, dynamic>;
-              expect(fields.keys, ['title']);
-              file.addAll(fields);
-            }
+        driveClient((r) async {
+          if (r.url.path == '/me/notes/upload') {
+            expect(r.headers['content-type'], contains('application/json'));
+            final body = jsonDecode(r.body);
+            expect(body['folder_id'], 7);
+            expect(body['upload_id'], 'upload-${uploads + 1}');
+            uploads++;
+            if (uploads == 2) return http.Response('{"error":"quota"}', 413);
             return json(file);
-          }),
-          'http://localhost',
-        ),
+          }
+          if (r.url.path == '/me/notes/delete') {
+            expect(jsonDecode(r.body)['note_ids'], [12]);
+            return http.Response('', 204);
+          }
+          expect(r.url.path, '/me/notes/12');
+          if (r.method == 'PUT') {
+            final fields = jsonDecode(r.body) as Map<String, dynamic>;
+            expect(fields.keys, ['title']);
+            file.addAll(fields);
+          }
+          return json(file);
+        }),
         onMessage: (message, _) => messages.add(message),
       );
       addTearDown(notes.dispose);
@@ -289,17 +285,14 @@ void main() {
     'Ctrl+Z в редакторе отменяет ввод, история не переходит в другую заметку',
     (tester) async {
       var created = 0;
-      final api = Api(
-        MockClient((r) async {
-          if (r.url.path == '/me') return json({'id': 1});
-          if (r.method == 'GET') return json([]);
-          if (r.method == 'POST') {
-            return json({...item(++created), 'content': ''});
-          }
-          return json({...item(created), ...jsonDecode(r.body)});
-        }),
-        'http://localhost',
-      );
+      final api = driveClient((r) async {
+        if (r.url.path == '/me') return json({'id': 1});
+        if (r.method == 'GET') return json([]);
+        if (r.method == 'POST') {
+          return json({...item(++created), 'content': ''});
+        }
+        return json({...item(created), ...jsonDecode(r.body)});
+      });
       await tester.pumpWidget(App(api: api));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Новая заметка'));

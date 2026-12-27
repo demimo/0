@@ -2,10 +2,8 @@ package service
 
 import (
 	"database/sql"
-	"io"
 
 	"backend/internal/chat/models"
-	filemodels "backend/internal/file/models"
 )
 
 func (s *ChatService) ListCompanyTaskMessages(profileID, taskID, afterID, beforeID int64, limit int) ([]*models.CompanyTaskMessage, error) {
@@ -25,7 +23,7 @@ func (s *ChatService) ListCompanyTaskMessages(profileID, taskID, afterID, before
 	return messages, nil
 }
 
-func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text string, upload *filemodels.Upload) (*models.CompanyTaskMessage, error) {
+func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text, uploadID string) (*models.CompanyTaskMessage, error) {
 
 	_, err := s.taskService.GetCompanyTask(profileID, taskID)
 	if err != nil {
@@ -38,11 +36,9 @@ func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text strin
 		Text:     text,
 	}
 
-	if err := s.saveAttachment(profileID, upload, &message.Attachment); err != nil {
-		return nil, err
-	}
-
-	err = s.companyTaskMessageRepo.Create(message)
+	err = s.saveMessage(profileID, uploadID, &message.Attachment, func(tx *sql.Tx) error {
+		return s.companyTaskMessageRepo.Create(tx, message)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -50,21 +46,21 @@ func (s *ChatService) SendCompanyTaskMessage(profileID, taskID int64, text strin
 	return message, nil
 }
 
-func (s *ChatService) GetCompanyTaskMessageFile(profileID, taskID, messageID int64) (string, string, io.ReadCloser, error) {
+func (s *ChatService) GetCompanyTaskMessageFile(profileID, taskID, messageID int64) (string, error) {
 
 	_, err := s.taskService.GetCompanyTask(profileID, taskID)
 	if err != nil {
-		return "", "", nil, err
+		return "", err
 	}
 
 	message, err := s.companyTaskMessageRepo.GetByID(messageID)
 	if err != nil {
-		return "", "", nil, err
+		return "", err
 	}
 
 	if message.TaskID != taskID || message.FileID == nil {
-		return "", "", nil, sql.ErrNoRows
+		return "", sql.ErrNoRows
 	}
 
-	return s.openAttachment(*message.FileID)
+	return s.fileService.DownloadURL(*message.FileID)
 }

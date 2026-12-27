@@ -2,6 +2,9 @@ package repository
 
 import (
 	"database/sql"
+	"time"
+
+	"backend/internal/platform"
 
 	"backend/internal/company/models"
 )
@@ -103,8 +106,32 @@ func (r *CompanyRepo) Update(c *models.Company) error {
 	return err
 }
 
-func (r *CompanyRepo) Delete(id int64) error {
+func (r *CompanyRepo) Delete(id int64, onDelete func(*sql.Tx, []int64) error) error {
+	return platform.InTx(r.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM companies WHERE id=$1", id); err != nil {
+			return err
+		}
+		return onDelete(tx, []int64{id})
+	})
+}
 
-	_, err := r.db.Exec(`DELETE FROM companies WHERE id = $1`, id)
+func (r *CompanyRepo) DeleteByIDs(tx *sql.Tx, ids []int64) error {
+	_, err := tx.Exec("DELETE FROM companies.companies WHERE id=ANY($1)", ids)
 	return err
+}
+
+func (r *CompanyRepo) DeleteOrphans(before time.Time, onDelete func(*sql.Tx, []int64) error) error {
+	return platform.InTx(r.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM members m
+			WHERE NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id=m.profile_id)`); err != nil {
+			return err
+		}
+		ids, err := platform.Collect[int64](tx, `DELETE FROM companies c WHERE c.created_at < $1
+			AND NOT EXISTS (SELECT 1 FROM members m WHERE m.company_id=c.id AND m.role='owner')
+			RETURNING c.id`, before)
+		if err != nil {
+			return err
+		}
+		return onDelete(tx, ids)
+	})
 }

@@ -34,7 +34,7 @@ func TestNoteFolders(t *testing.T) {
 		t.Fatal("видна чужая папка")
 	}
 
-	first := a.do("POST", notes, map[string]any{"folder_id": child, "content": "вложенная"})
+	first := a.createText("вложенная", child)
 	second := a.do("POST", notes, map[string]any{})
 	if first.body["title"] != "Untitled-1" || first.body["folder_id"] != child {
 		t.Fatalf("неверная заметка в папке: %v", first.body)

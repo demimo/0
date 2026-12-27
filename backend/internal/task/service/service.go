@@ -6,6 +6,7 @@ import (
 )
 
 type TaskService struct {
+	messages         TaskMessages
 	companyTaskRepo  *repository.CompanyTaskRepo
 	personalTaskRepo *repository.PersonalTaskRepo
 	companyService   *companyservice.CompanyService

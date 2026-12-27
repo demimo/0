@@ -126,3 +126,11 @@ func checkMemberChange(result sql.Result, err error) error {
 	}
 	return nil
 }
+
+func (r *MemberRepo) DeleteByProfile(tx *sql.Tx, profileID int64) ([]int64, error) {
+	// Берём роль из фактически удалённой строки, чтобы учесть передачу
+	// владения в параллельной транзакции.
+	return platform.Collect[int64](tx, `WITH removed AS (
+		DELETE FROM companies.members WHERE profile_id=$1 RETURNING company_id, role
+	) SELECT company_id FROM removed WHERE role='owner'`, profileID)
+}

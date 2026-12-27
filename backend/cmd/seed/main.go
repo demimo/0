@@ -11,10 +11,8 @@ import (
 	"io"
 	"log"
 	"math/rand"
-	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
-	"net/textproto"
 	"os"
 	"strings"
 	"time"
@@ -204,23 +202,21 @@ func (c *client) request(method, path string, body any) (int, map[string]any) {
 
 func (c *client) upload(method, path, text, fileName, contentType string, content []byte) {
 
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	form.WriteField("text", text)
-	header := textproto.MIMEHeader{}
-	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename="%s"`, fileName))
-	header.Set("Content-Type", contentType)
-	part, _ := form.CreatePart(header)
-	part.Write(content)
-	form.Close()
-
-	req, _ := http.NewRequest(method, baseURL+path, &body)
-	req.Header.Set("Content-Type", form.FormDataContentType())
-
-	status, result := c.send(req)
-	if status >= 400 {
-		log.Fatalf("%s %s: код %d %v", method, path, status, result)
+	ticket := c.do("POST", "/me/uploads", map[string]any{"name": fileName, "type": contentType, "size": len(content)})
+	req, err := http.NewRequest("PUT", ticket["url"].(string), bytes.NewReader(content))
+	if err != nil {
+		log.Fatal(err)
 	}
+	req.Header.Set("Content-Type", contentType)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Fatalf("загрузка в S3: %s", resp.Status)
+	}
+	c.do(method, path, map[string]any{"text": text, "upload_id": ticket["upload_id"]})
 }
 
 func (c *client) send(req *http.Request) (int, map[string]any) {

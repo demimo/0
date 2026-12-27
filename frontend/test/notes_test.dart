@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/api.dart';
 import 'package:frontend/notes.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+
+import 'drive_client.dart';
 
 http.Response _note({String content = '', String title = 'Untitled-1'}) =>
     http.Response.bytes(
@@ -27,18 +27,15 @@ void main() {
       final create = Completer<http.Response>();
       final update = Completer<http.Response>();
       final writes = <Map<String, dynamic>>[];
-      final api = Api(
-        MockClient((request) async {
-          if (request.method == 'POST') return create.future;
-          expect(request.method, 'PUT');
-          expect(request.url.path, '/me/notes/1');
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          writes.add(body);
-          if (writes.length == 1) return update.future;
-          return _note(content: body['content'], title: body['title']);
-        }),
-        'http://localhost',
-      );
+      final api = driveClient((request) async {
+        if (request.method == 'POST') return create.future;
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/me/notes/1');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        writes.add(body);
+        if (writes.length == 1) return update.future;
+        return _note(content: body['preview'], title: body['title']);
+      });
       final notes = Notes(api);
       addTearDown(notes.dispose);
       await notes.open();
@@ -46,14 +43,18 @@ void main() {
       notes.changed();
       create.complete(_note());
       await pumpEventQueue();
-      expect(writes.single['content'], 'Первый ввод');
+      expect(writes.single['preview'], 'Первый ввод');
       notes.text.text = 'Второй ввод';
       notes.changed();
       notes.rename('План');
       expect(writes, hasLength(1));
       update.complete(_note(content: 'Первый ввод'));
       await notes.close();
-      expect(writes.last, {'title': 'План', 'content': 'Второй ввод'});
+      expect(writes.last, {
+        'title': 'План',
+        'preview': 'Второй ввод',
+        'upload_id': 'upload-2',
+      });
       expect(notes.items.single['preview'], 'Второй ввод');
       expect(notes.pending, isFalse);
       expect(notes.isOpen, isFalse);
@@ -64,14 +65,11 @@ void main() {
     'Ошибка записи не закрывает документ и допускает повторную попытку',
     () async {
       var fail = true;
-      final api = Api(
-        MockClient((request) async {
-          if (request.method == 'POST') return _note();
-          if (fail) return http.Response('{"error":"offline"}', 503);
-          return _note(content: jsonDecode(request.body)['content']);
-        }),
-        'http://localhost',
-      );
+      final api = driveClient((request) async {
+        if (request.method == 'POST') return _note();
+        if (fail) return http.Response('{"error":"offline"}', 503);
+        return _note(content: jsonDecode(request.body)['preview']);
+      });
       final notes = Notes(api);
       addTearDown(notes.dispose);
       await notes.open();

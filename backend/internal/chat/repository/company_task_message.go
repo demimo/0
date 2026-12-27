@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"backend/internal/chat/models"
+	"backend/internal/platform"
 )
 
 type CompanyTaskMessageRepo struct {
@@ -14,10 +15,14 @@ func NewCompanyTaskMessageRepo(db *sql.DB) *CompanyTaskMessageRepo {
 	return &CompanyTaskMessageRepo{db: db}
 }
 
-func (r *CompanyTaskMessageRepo) Create(m *models.CompanyTaskMessage) error {
+func (r *CompanyTaskMessageRepo) Create(tx *sql.Tx, m *models.CompanyTaskMessage) error {
 
-	return r.db.QueryRow(
-		`INSERT INTO company_task_messages (task_id, author_id, text, file_id)
+	var db platform.RowQuerier = r.db
+	if tx != nil {
+		db = tx
+	}
+	return db.QueryRow(
+		`INSERT INTO chats.company_task_messages (task_id, author_id, text, file_id)
 		 VALUES ($1, $2, $3, $4)
 		 RETURNING id, created_at`,
 		m.TaskID, m.AuthorID, m.Text, m.FileID,

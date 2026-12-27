@@ -37,39 +37,24 @@ func UsageForUpdate(tx *sql.Tx, authorID int64) (int64, error) {
 	return usage(tx, authorID)
 }
 
-func (r *FileRepo) Create(file *models.File, store func(used int64) (string, error), link func(*sql.Tx, *models.File) error) error {
-	tx, err := r.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+func (r *FileRepo) InTx(run func(*sql.Tx) error) error {
+	return platform.InTx(r.db, run)
+}
 
-	used, err := UsageForUpdate(tx, file.AuthorID)
-	if err != nil {
-		return err
-	}
-
-	key, err := store(used)
-	if err != nil {
-		return err
-	}
-	file.Key = key
-
-	err = tx.QueryRow(
-		`INSERT INTO files (key, name, type, size, author_id, created_at)
-		 VALUES ($1, $2, $3, $4, $5, clock_timestamp())
+func (r *FileRepo) Create(tx *sql.Tx, file *models.File, copyOf *int64) error {
+	return tx.QueryRow(
+		`INSERT INTO files.files (key, name, type, size, author_id, copy_of, created_at)
+		 VALUES ($1, $2, $3, $4, $5,
+			(SELECT COALESCE(copy_of,id) FROM files.files WHERE id=$6 AND author_id=$5), clock_timestamp())
 		 RETURNING id, created_at`,
-		file.Key, file.Name, file.Type, file.Size, file.AuthorID,
+		file.Key, file.Name, file.Type, file.Size, file.AuthorID, copyOf,
 	).Scan(&file.ID, &file.CreatedAt)
-	if err != nil {
-		return err
-	}
-	if link != nil {
-		if err := link(tx, file); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+}
+
+func (r *FileRepo) Replace(tx *sql.Tx, file *models.File) error {
+	return tx.QueryRow(`UPDATE files.files SET key=$2, name=$3, size=$4, type=$5
+		WHERE id=$1 AND author_id=$6 RETURNING created_at`,
+		file.ID, file.Key, file.Name, file.Size, file.Type, file.AuthorID).Scan(&file.CreatedAt)
 }
 
 func (r *FileRepo) GetByID(id int64) (*models.File, error) {
@@ -107,12 +92,4 @@ func (r *FileRepo) ListByIDs(ids []int64) (map[int64]*models.File, error) {
 		files[file.ID] = &file
 	}
 	return files, rows.Err()
-}
-
-func (r *FileRepo) Delete(ids []int64) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	_, err := r.db.Exec(`DELETE FROM files WHERE id = ANY($1)`, ids)
-	return err
 }

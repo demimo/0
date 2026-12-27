@@ -3,7 +3,7 @@ package service
 import (
 	"database/sql"
 	"errors"
-	"io"
+	"time"
 
 	"backend/internal/file/models"
 	"backend/internal/file/repository"
@@ -28,36 +28,19 @@ func (s *FileService) Usage(authorID int64) (used, quota int64, err error) {
 	return used, s.quota, err
 }
 
-func (s *FileService) Save(authorID int64, upload models.Upload) (*models.File, error) {
-	return s.SaveLinked(authorID, upload, nil)
+func (s *FileService) ReserveObject(tx *sql.Tx, key string) error {
+	return s.fileRepo.ReserveObject(tx, key)
 }
 
-// Ссылка и файл становятся видны фоновой очистке одновременно.
-func (s *FileService) SaveLinked(authorID int64, upload models.Upload, link func(*sql.Tx, *models.File) error) (*models.File, error) {
-	if upload.Reader == nil || upload.Size < 0 {
-		return nil, ErrInvalidUpload
-	}
+func (s *FileService) CreateObject(tx *sql.Tx, file *models.File, copyOf *int64) error {
+	return s.fileRepo.Create(tx, file, copyOf)
+}
 
-	file := &models.File{
-		Name:     upload.Name,
-		Type:     upload.Type,
-		Size:     upload.Size,
-		AuthorID: authorID,
+func (s *FileService) ReplaceObject(tx *sql.Tx, file *models.File, oldKey string) error {
+	if err := s.fileRepo.Replace(tx, file); err != nil {
+		return err
 	}
-	err := s.fileRepo.Create(file, func(used int64) (string, error) {
-		if upload.Size > s.quota-used {
-			return "", quotaExceeded(used, s.quota)
-		}
-		return s.storage.Put(upload.Reader, upload.Size, upload.Type)
-	}, link)
-	if err != nil {
-
-		if file.Key != "" {
-			err = errors.Join(err, s.storage.Delete(file.Key))
-		}
-		return nil, err
-	}
-	return file, nil
+	return s.Retire(tx, []string{oldKey})
 }
 
 func (s *FileService) GetByID(id int64) (*models.File, error) {
@@ -68,38 +51,26 @@ func (s *FileService) ListByIDs(ids []int64) (map[int64]*models.File, error) {
 	return s.fileRepo.ListByIDs(ids)
 }
 
-func (s *FileService) Open(id int64) (*models.File, io.ReadCloser, error) {
+func (s *FileService) DownloadURL(id int64) (string, error) {
 	file, err := s.GetByID(id)
 	if err != nil {
-		return nil, nil, err
+		return "", err
 	}
-	reader, err := s.storage.Get(file.Key)
-	if err != nil {
-		return nil, nil, err
-	}
-	return file, reader, nil
+	return s.storage.DownloadURL(file.Key, file.Name)
 }
 
-func (s *FileService) DeleteObject(key string) error {
-	return s.storage.Delete(key)
+func (s *FileService) Release(tx *sql.Tx, ids []int64) error {
+	return s.fileRepo.Release(tx, ids)
 }
 
-func (s *FileService) Delete(ids []int64) error {
-	files, err := s.ListByIDs(ids)
-	if err != nil {
-		return err
-	}
+func (s *FileService) Retire(tx *sql.Tx, keys []string) error {
+	return s.fileRepo.Retire(tx, keys)
+}
 
-	deleted := make([]int64, 0, len(files))
-	var firstErr error
-	for id, file := range files {
-		if err := s.storage.Delete(file.Key); err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		deleted = append(deleted, id)
-	}
-	return errors.Join(firstErr, s.fileRepo.Delete(deleted))
+func (s *FileService) Cleanup(before time.Time) error {
+	return errors.Join(
+		s.fileRepo.ExpireUploads(before),
+		s.fileRepo.RetireUnused(before),
+		s.fileRepo.DeleteRetired(before, s.storage.Delete),
+	)
 }

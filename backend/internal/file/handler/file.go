@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"errors"
+	"encoding/json"
 	"net/http"
 
 	"backend/internal/file/models"
@@ -26,30 +26,28 @@ func (h *FileHandler) GetStorage(w http.ResponseWriter, r *http.Request) {
 	platform.WriteJSON(w, http.StatusOK, map[string]int64{"used": used, "quota": quota})
 }
 
-func ReadUpload(r *http.Request) (*models.Upload, error) {
-
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return nil, err
-		}
-		return nil, platform.NewError(http.StatusBadRequest, "неверная форма")
+func (h *FileHandler) PrepareUpload(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+		Size *int64 `json:"size"`
 	}
-	part, header, err := r.FormFile("file")
-	if errors.Is(err, http.ErrMissingFile) {
-		return nil, nil
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Size == nil {
+		platform.WriteError(w, service.ErrInvalidUpload)
+		return
 	}
+	ticket, err := h.fileService.PrepareUpload(platform.CurrentProfileID(r), models.Upload{
+		Name: req.Name, Type: req.Type, Size: *req.Size,
+	})
 	if err != nil {
-		return nil, err
+		platform.WriteError(w, err)
+		return
 	}
-	contentType := header.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-	return &models.Upload{
-		Reader: part,
-		Name:   header.Filename,
-		Type:   contentType,
-		Size:   header.Size,
-	}, nil
+	w.Header().Set("Cache-Control", "no-store")
+	platform.WriteJSON(w, http.StatusCreated, ticket)
+}
+
+func WriteDownload(w http.ResponseWriter, url string) {
+	w.Header().Set("Cache-Control", "no-store")
+	platform.WriteJSON(w, http.StatusOK, map[string]string{"url": url})
 }

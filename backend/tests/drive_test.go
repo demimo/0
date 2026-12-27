@@ -63,7 +63,7 @@ func TestDriveObjects(t *testing.T) {
 	dir := folder.body["id"]
 	dirPath := fmt.Sprintf("%s/%.0f", folders, dir)
 	const text = "раз два\r\n\t📝  "
-	created := a.do("POST", base, map[string]any{"folder_id": dir, "content": text})
+	created := a.createText(text, dir)
 	expect(t, "создание", created, http.StatusCreated)
 	if created.body["editable"] != true || created.body["filename"] != "Untitled-1.txt" ||
 		created.body["file_size"] != float64(len(text)) || created.body["file_id"] != nil {
@@ -94,8 +94,8 @@ func TestDriveObjects(t *testing.T) {
 	expect(t, "копия в корень", copied, 200)
 	copyID := copied.body["note_ids"].([]any)[0]
 	copyPath := fmt.Sprintf("%s/%.0f", base, copyID)
-	expect(t, "сохранение", a.do("PUT", path, map[string]string{"content": "новый текст"}), 200)
-	if a.do("GET", copyPath, nil).body["content"] != text {
+	expect(t, "сохранение", a.do("PUT", path, a.noteText("новый текст")), 200)
+	if a.readText(a.do("GET", copyPath, nil)) != text {
 		t.Fatal("копия изменилась")
 	}
 	if used := a.do("GET", "/me/storage", nil).body["used"]; used != float64(len(text)+len("новый текст")) {
@@ -122,17 +122,17 @@ func TestDriveQuotaRollback(t *testing.T) {
 	a, _ := register(t)
 	quota := int(a.do("GET", "/me/storage", nil).body["quota"].(float64))
 	const text = "первая версия"
-	n := a.do("POST", "/me/notes", map[string]string{"content": text})
+	n := a.createText(text, nil)
 	expect(t, "заметка", n, http.StatusCreated)
 	path := fmt.Sprintf("/me/notes/%.0f", n.body["id"])
 	fill := bytes.Repeat([]byte{1}, quota-len(text))
 	expect(t, "занять остаток", a.sendFile("/me/notes/upload", "", "fill.bin", "application/octet-stream", fill), http.StatusCreated)
-	expect(t, "сверх квоты", a.do("PUT", path, map[string]string{"content": text + "!"}), http.StatusRequestEntityTooLarge)
+	expect(t, "сверх квоты", a.do("PUT", path, a.noteText(text+"!")), http.StatusRequestEntityTooLarge)
 	expect(t, "копия сверх квоты", a.do("POST", "/me/notes/copy", map[string]any{"note_ids": []any{n.body["id"]}}), http.StatusRequestEntityTooLarge)
-	if a.do("GET", path, nil).body["content"] != text || len(a.do("GET", "/me/notes", nil).list) != 2 {
+	if a.readText(a.do("GET", path, nil)) != text || len(a.do("GET", "/me/notes", nil).list) != 2 {
 		t.Fatal("неуспешная запись затронула исходный текст или оставила копию")
 	}
-	expect(t, "уменьшение при полной квоте", a.do("PUT", path, map[string]string{"content": "x"}), http.StatusOK)
+	expect(t, "уменьшение при полной квоте", a.do("PUT", path, a.noteText("x")), http.StatusOK)
 	if used := a.do("GET", "/me/storage", nil).body["used"]; used != float64(len(fill)+1) {
 		t.Fatal("не обновился размер", used)
 	}
@@ -143,13 +143,15 @@ func TestDriveTextUpload(t *testing.T) {
 	const text = "Первая строка\nВторая"
 	res := a.sendFile("/me/notes/upload", "", "hello.txt", "text/plain", []byte(text))
 	expect(t, "импорт текста", res, 201)
-	if res.body["content"] != text || res.body["editable"] != true {
+	if a.readText(a.do("GET", fmt.Sprintf("/me/notes/%.0f", res.body["id"]), nil)) != text || res.body["editable"] != true {
 		t.Fatal(res.body)
 	}
 	path := fmt.Sprintf("/me/notes/%.0f", res.body["id"])
-	change := map[string]any{"content": "обновлено", "if_updated_at": res.body["updated_at"]}
+	change := a.noteText("обновлено")
+	change["if_updated_at"] = res.body["updated_at"]
 	expect(t, "изменить текст", a.do("PUT", path, change), 200)
-	change["content"] = "запоздалое сохранение"
+	change = a.noteText("запоздалое сохранение")
+	change["if_updated_at"] = res.body["updated_at"]
 	expect(t, "устаревшее изменение", a.do("PUT", path, change), http.StatusConflict)
 	if code, _, data := a.download(path + "/file"); code != 200 || string(data) != "обновлено" {
 		t.Fatal("неверное скачивание", code, string(data))

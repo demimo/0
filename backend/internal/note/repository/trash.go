@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"backend/internal/note/models"
+	"backend/internal/platform"
 )
 
 func (r *NoteRepo) Trash(profileID int64) ([]models.TrashEntry, error) {
@@ -62,7 +63,8 @@ func trash(tx *sql.Tx, profileID int64, roots models.Selection) error {
 	return err
 }
 
-func changeTrash(tx *sql.Tx, profileID int64, s models.Selection, op Operation) (*models.Restored, error) {
+func (d *driveTx) changeTrash(s models.Selection, op Operation) (*models.Restored, error) {
+	tx, profileID := d.Tx, d.profile
 	var count int
 	err := tx.QueryRow(`SELECT
 		(SELECT count(*) FROM folders WHERE profile_id=$1 AND id=ANY($2) AND parent_id IS NULL AND deleted_at IS NOT NULL) +
@@ -75,11 +77,16 @@ func changeTrash(tx *sql.Tx, profileID int64, s models.Selection, op Operation) 
 		return nil, sql.ErrNoRows
 	}
 	if op == Purge {
-		if _, err := tx.Exec(`DELETE FROM notes WHERE profile_id=$1 AND id=ANY($2)`, profileID, s.NoteIDs); err != nil {
+		ids, err := platform.Collect[int64](tx, subtree+`
+			DELETE FROM notes WHERE profile_id=$1 AND (id=ANY($3) OR folder_id IN (SELECT id FROM tree))
+			RETURNING file_id`, profileID, s.FolderIDs, s.NoteIDs)
+		if err != nil {
 			return nil, err
 		}
-		_, err = tx.Exec(`DELETE FROM folders WHERE profile_id=$1 AND id=ANY($2)`, profileID, s.FolderIDs)
-		return nil, err
+		if _, err := tx.Exec("DELETE FROM folders WHERE profile_id=$1 AND id=ANY($2)", profileID, s.FolderIDs); err != nil {
+			return nil, err
+		}
+		return nil, d.repo.files.Release(tx, ids)
 	}
 
 	// Сначала восстанавливаем самые поздние удаления: среди них может

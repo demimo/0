@@ -30,7 +30,7 @@ func (r *NoteRepo) Apply(profileID int64, op Operation, groups []models.Destinat
 			s, target := group.Selection, group.FolderID
 			if op == Restore || op == Purge {
 				var err error
-				result, err = changeTrash(tx, profileID, s, op)
+				result, err = drive.changeTrash(s, op)
 				if err == nil && op == Restore {
 					return drive.sync(s, false)
 				}

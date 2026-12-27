@@ -18,7 +18,6 @@ import (
 	chatmigrations "backend/internal/chat/migrations"
 	chatrepository "backend/internal/chat/repository"
 	chatservice "backend/internal/chat/service"
-	"backend/internal/cleanup"
 	companyhandler "backend/internal/company/handler"
 	companymigrations "backend/internal/company/migrations"
 	companyrepository "backend/internal/company/repository"
@@ -97,6 +96,7 @@ func main() {
 
 	fileStorage := storage.NewS3(
 		env("S3_ENDPOINT"),
+		env("S3_PUBLIC_URL"),
 		env("S3_ACCESS_KEY"),
 		env("S3_SECRET_KEY"),
 		env("S3_BUCKET"),
@@ -108,7 +108,7 @@ func main() {
 		log.Fatalf("неверный STORAGE_QUOTA_MB: %s", env("STORAGE_QUOTA_MB"))
 	}
 	fileRepo := filerepository.NewFileRepo(fileDB)
-	fileService := fileservice.NewFileService(fileRepo, fileStorage, int64(quotaMB)<<20)
+	fileService := fileservice.NewFileService(fileRepo, fileStorage, int64(quotaMB)<<20, int64(maxUploadMB)<<20)
 	fileHandler := filehandler.NewFileHandler(fileService)
 
 	accountRepo := repository.NewAccountRepo(userDB)
@@ -148,11 +148,14 @@ func main() {
 	)
 	chatHandler := chathandler.NewChatHandler(chatService)
 
+	userService.OnProfileDelete(companyService, taskService, chatService, noteRepo)
+	companyService.OnCompanyDelete(taskService, chatService)
+	taskService.OnTaskDelete(chatService)
+
 	cleanupInterval, err := time.ParseDuration(env("CLEANUP_INTERVAL"))
-	if err != nil {
-		log.Fatalf("неверный CLEANUP_INTERVAL: %v", err)
+	if err != nil || cleanupInterval <= 0 {
+		log.Fatalf("неверный CLEANUP_INTERVAL: %s", env("CLEANUP_INTERVAL"))
 	}
-	go cleanup.New(sharedDB, fileService).Start(cleanupInterval)
 
 	requireAuth := userHandler.RequireAuth
 
@@ -171,6 +174,7 @@ func main() {
 	mux.HandleFunc("PUT /me/password", requireAuth(userHandler.ChangePassword))
 	mux.HandleFunc("POST /me/secret-code", requireAuth(userHandler.RegenerateSecretCode))
 	mux.HandleFunc("GET /me/profile", requireAuth(userHandler.GetMyProfile))
+	mux.HandleFunc("POST /me/uploads", requireAuth(fileHandler.PrepareUpload))
 	mux.HandleFunc("GET /me/storage", requireAuth(fileHandler.GetStorage))
 	mux.HandleFunc("GET /profiles/by-code", requireAuth(userHandler.GetProfileBySecretCode))
 	mux.HandleFunc("PUT /me/avatar", requireAuth(userHandler.SetAvatar))
@@ -236,7 +240,7 @@ func main() {
 	mux.HandleFunc("POST /profiles/{id}/messages", requireAuth(chatHandler.SendDirectMessage))
 	mux.HandleFunc("GET /profiles/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetDirectMessageFile))
 
-	handler := platform.LogRequests(platform.CORS(frontend, platform.LimitBody(int64(maxUploadMB)<<20, mux)))
+	handler := platform.LogRequests(platform.CORS(frontend, platform.LimitBody(mux)))
 	server := &http.Server{Addr: addr, Handler: handler}
 
 	go func() {
@@ -249,6 +253,10 @@ func main() {
 
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	go platform.RunPeriodic(stop, cleanupInterval,
+		userService.Cleanup, companyService.Cleanup, taskService.Cleanup,
+		chatService.Cleanup, noteRepo.Cleanup, fileService.Cleanup,
+	)
 	<-stop.Done()
 
 	log.Printf("останавливаемся")

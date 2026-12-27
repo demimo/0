@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"backend/internal/chat/models"
+	"backend/internal/platform"
 )
 
 type DirectMessageRepo struct {
@@ -14,10 +15,14 @@ func NewDirectMessageRepo(db *sql.DB) *DirectMessageRepo {
 	return &DirectMessageRepo{db: db}
 }
 
-func (r *DirectMessageRepo) Create(m *models.DirectMessage) error {
+func (r *DirectMessageRepo) Create(tx *sql.Tx, m *models.DirectMessage) error {
 
-	return r.db.QueryRow(
-		`INSERT INTO direct_messages (author_id, recipient_id, text, file_id)
+	var db platform.RowQuerier = r.db
+	if tx != nil {
+		db = tx
+	}
+	return db.QueryRow(
+		`INSERT INTO chats.direct_messages (author_id, recipient_id, text, file_id)
 		 VALUES ($1, $2, $3, $4)
 		 RETURNING id, created_at`,
 		m.AuthorID, m.RecipientID, m.Text, m.FileID,

@@ -1,27 +1,14 @@
 package platform
 
-import (
-	"fmt"
-	"io"
-	"net/http"
-	"strings"
-)
+import "net/http"
 
-func LimitBody(maxUpload int64, next http.Handler) http.Handler {
+func LimitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-
-		limit := int64(1 << 20)
-		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-			limit = maxUpload
-		}
-
+		const limit = 1 << 20
 		if r.ContentLength > limit {
-			io.CopyN(io.Discard, r.Body, maxUpload)
-			message := fmt.Sprintf("слишком большой запрос: можно не больше %d МБ", limit>>20)
-			WriteJSON(w, 413, map[string]string{"error": message})
+			WriteJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "слишком большой запрос: можно не больше 1 МБ"})
 			return
 		}
-
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})

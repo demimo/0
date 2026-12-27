@@ -113,5 +113,5 @@ func (s *CompanyService) Delete(profileID, companyID int64) error {
 		return ErrForbidden
 	}
 
-	return s.companyRepo.Delete(companyID)
+	return s.companyRepo.Delete(companyID, s.deleteData)
 }

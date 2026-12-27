@@ -1,32 +1,21 @@
 package service
 
 import (
-	"io"
+	"database/sql"
 
 	"backend/internal/chat/models"
 	filemodels "backend/internal/file/models"
 	fileservice "backend/internal/file/service"
 )
 
-func (s *ChatService) saveAttachment(profileID int64, upload *filemodels.Upload, attachment *models.Attachment) error {
-	if upload == nil {
-		return nil
+func (s *ChatService) saveMessage(profileID int64, uploadID string, attachment *models.Attachment, create func(*sql.Tx) error) error {
+	if uploadID == "" {
+		return create(nil)
 	}
-
-	file, err := s.fileService.Save(profileID, *upload)
-	if err != nil {
-		return err
-	}
-	attachment.SetAttachment(file)
-	return nil
-}
-
-func (s *ChatService) openAttachment(id int64) (string, string, io.ReadCloser, error) {
-	file, reader, err := s.fileService.Open(id)
-	if err != nil {
-		return "", "", nil, err
-	}
-	return file.Name, file.Type, reader, nil
+	return s.fileService.SaveLinked(profileID, uploadID, func(tx *sql.Tx, file *filemodels.File) error {
+		attachment.SetAttachment(file)
+		return create(tx)
+	})
 }
 
 type attachmentTarget interface {

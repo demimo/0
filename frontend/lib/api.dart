@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:http_parser/http_parser.dart';
 
 import 'file_type.dart';
 
@@ -19,8 +18,10 @@ class ApiException implements Exception {
 
 class Api {
   final http.Client _client;
+  final http.Client _storage;
   final String apiUrl;
-  Api(this._client, this.apiUrl);
+  Api(this._client, this.apiUrl, {http.Client? storage})
+    : _storage = storage ?? http.Client();
 
   Future<dynamic> _send(
     String method,
@@ -76,22 +77,45 @@ class Api {
   Future<Map<String, dynamic>> createNote(
     String content, {
     int? folderId,
-  }) async => await _send('POST', '/me/notes', {
-    'content': content,
-    'folder_id': ?folderId,
-  });
-  Future<Map<String, dynamic>> note(int id) async =>
-      await _send('GET', '/me/notes/$id');
+  }) async {
+    final note = await _send('POST', '/me/notes', {
+      'folder_id': ?folderId,
+      if (content.isNotEmpty) ...await _textUpload(content),
+    });
+    return {...note, 'content': content};
+  }
+
+  Future<Map<String, dynamic>> note(int id) async {
+    final note = await _send('GET', '/me/notes/$id') as Map<String, dynamic>;
+    final url = note.remove('download_url') as String?;
+    if (url != null) {
+      final bytes = await _readObject(url);
+      if (bytes.length != note['file_size']) {
+        throw ApiException(502, 'неверный размер файла');
+      }
+      note['content'] = _decodeText(bytes);
+    } else if (note['editable'] == true) {
+      throw ApiException(502, 'нет ссылки на содержимое заметки');
+    } else {
+      note['content'] = '';
+    }
+    return note;
+  }
+
   Future<Map<String, dynamic>> updateNote(
     int id, {
     String? title,
     String? content,
     String? ifUpdatedAt,
-  }) async => await _send('PUT', '/me/notes/$id', {
-    'title': ?title,
-    'content': ?content,
-    'if_updated_at': ?ifUpdatedAt,
-  });
+  }) async {
+    final note = await _send('PUT', '/me/notes/$id', {
+      'title': ?title,
+      'if_updated_at': ?ifUpdatedAt,
+      if (content != null) ...await _textUpload(content),
+    });
+    return {...note, 'content': content ?? ''};
+  }
+
   Future<void> deleteNote(int id) => _send('DELETE', '/me/notes/$id');
 
   Future<List<dynamic>> noteFolders() async =>
@@ -107,17 +131,55 @@ class Api {
       _send('PUT', '/me/note-folders/$id', {'name': name});
   Future<List<dynamic>> trash() async => await _send('GET', '/me/notes/trash');
 
+  static const _textType = 'text/plain; charset=utf-8';
+
+  // utf8.decode удаляет начальный BOM. Сохраняем его при редактировании.
+  String _decodeText(List<int> bytes) {
+    final text = utf8.decode(bytes);
+    return bytes.length >= 3 &&
+            bytes[0] == 0xef &&
+            bytes[1] == 0xbb &&
+            bytes[2] == 0xbf
+        ? '\ufeff$text'
+        : text;
+  }
+
+  Future<Map<String, dynamic>> _textUpload(String content) async {
+    final bytes = utf8.encode(content);
+    if (bytes.length > 1 << 20 || content.contains('\u0000')) {
+      throw ApiException(
+        400,
+        'неверное содержимое заметки или размер больше 1 МБ',
+      );
+    }
+    return {
+      'upload_id': await _putObject('note.txt', _textType, bytes),
+      'preview': String.fromCharCodes(content.runes.take(100)),
+    };
+  }
+
   Future<Map<String, dynamic>> uploadFile(
     String name,
     List<int> bytes,
     int? folderId,
-  ) async => await _upload(
-    'POST',
-    '/me/notes/upload',
-    {if (folderId != null) 'folder_id': folderId.toString()},
-    name,
-    bytes,
-  );
+  ) async {
+    String? text;
+    if (name.toLowerCase().endsWith('.txt') && bytes.length <= 1 << 20) {
+      try {
+        final decoded = _decodeText(bytes);
+        if (!decoded.contains('\u0000')) text = decoded;
+      } on FormatException {
+        // Другая кодировка: оставляем исходные байты без редактора.
+      }
+    }
+    final type = text == null ? fileMimeType(name, bytes) : _textType;
+    final item = await _send('POST', '/me/notes/upload', {
+      'folder_id': ?folderId,
+      'upload_id': await _putObject(name, type, bytes),
+      if (text != null) 'preview': String.fromCharCodes(text.runes.take(100)),
+    });
+    return {...item, 'content': text ?? ''};
+  }
 
   Future<Uint8List> downloadFile(int id) => _download('/me/notes/$id/file');
 
@@ -171,8 +233,8 @@ class Api {
   Future<Map<String, dynamic>> deleteAvatar() async =>
       await _send('DELETE', '/me/avatar');
 
-  String avatarUrl(int profileId, int avatarId) =>
-      '$apiUrl/profiles/$profileId/avatar?v=$avatarId';
+  Future<Uint8List> avatar(int profileId) =>
+      _download('/profiles/$profileId/avatar');
 
   Future<Map<String, dynamic>> storage() async =>
       await _send('GET', '/me/storage');
@@ -251,43 +313,48 @@ class Api {
     Map<String, String> fields,
     String fileName,
     List<int> bytes,
-  ) async {
-    final request = http.MultipartRequest(method, Uri.parse('$apiUrl$path'));
-    request.fields.addAll(fields);
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'file',
-        bytes,
-        filename: fileName,
-        contentType: MediaType.parse(fileMimeType(fileName, bytes)),
-      ),
+  ) async => _send(method, path, {
+    ...fields,
+    'upload_id': await _putObject(
+      fileName,
+      fileMimeType(fileName, bytes),
+      bytes,
+    ),
+  });
+
+  Future<String> _putObject(String name, String type, List<int> bytes) async {
+    final ticket = await _send('POST', '/me/uploads', {
+      'name': name,
+      'type': type,
+      'size': bytes.length,
+    });
+    final resp = await _storage.put(
+      Uri.parse(ticket['url']),
+      headers: {'Content-Type': type},
+      body: bytes,
     );
-
-    final resp = await http.Response.fromStream(await _client.send(request));
-
-    final text = utf8.decode(resp.bodyBytes);
-    final json = text.isEmpty ? null : jsonDecode(text);
-
-    if (resp.statusCode >= 400) {
-      final msg = json is Map && json['error'] != null
-          ? json['error'] as String
-          : 'ошибка ${resp.statusCode}';
-      throw ApiException(resp.statusCode, msg);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw ApiException(
+        resp.statusCode,
+        'не удалось загрузить файл в хранилище',
+      );
     }
-
-    return json;
+    return ticket['upload_id'] as String;
   }
 
   Future<Uint8List> messageFile(String path, int messageId) =>
       _download('$path/$messageId/file');
 
   Future<Uint8List> _download(String path) async {
-    final resp = await _client.get(Uri.parse('$apiUrl$path'));
+    final ticket = await _send('GET', path);
+    return _readObject(ticket['url']);
+  }
 
-    if (resp.statusCode >= 400) {
+  Future<Uint8List> _readObject(String url) async {
+    final resp = await _storage.get(Uri.parse(url));
+    if (resp.statusCode != 200) {
       throw ApiException(resp.statusCode, 'не удалось скачать файл');
     }
-
     return resp.bodyBytes;
   }
 

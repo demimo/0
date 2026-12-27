@@ -50,19 +50,29 @@ func (h *NoteHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NoteHandler) Create(w http.ResponseWriter, r *http.Request) {
+	h.create(w, r, false)
+}
+
+func (h *NoteHandler) Upload(w http.ResponseWriter, r *http.Request) {
+	h.create(w, r, true)
+}
+
+func (h *NoteHandler) create(w http.ResponseWriter, r *http.Request, imported bool) {
 	var req struct {
-		Content  string `json:"content"`
+		models.Upload
 		FolderID *int64 `json:"folder_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.ContainsRune(req.Content, 0) {
-		platform.BadRequest(w, "неверное содержимое заметки")
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		platform.BadRequest(w, "неверные параметры заметки")
 		return
 	}
 	if req.FolderID != nil && *req.FolderID < 1 {
 		platform.BadRequest(w, "неверный folder_id")
 		return
 	}
-	note, err := h.repo.Create(platform.CurrentProfileID(r), req.Content, req.FolderID)
+	note, err := h.repo.Create(platform.CurrentProfileID(r), req.FolderID, req.Upload, imported)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -81,6 +91,7 @@ func (h *NoteHandler) Get(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	platform.WriteJSON(w, http.StatusOK, note)
 }
 
@@ -95,12 +106,14 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Title       *string    `json:"title"`
-		Content     *string    `json:"content"`
+		Title *string `json:"title"`
+		models.Upload
 		IfUpdatedAt *time.Time `json:"if_updated_at"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.Title == nil && req.Content == nil) {
-		platform.BadRequest(w, "нужно передать title или content")
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil || (req.Title == nil && req.UploadID == "") {
+		platform.BadRequest(w, "нужно передать title или upload_id")
 		return
 	}
 	if req.Title != nil {
@@ -110,11 +123,7 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if req.Content != nil && strings.ContainsRune(*req.Content, 0) {
-		platform.BadRequest(w, "неверное содержимое заметки")
-		return
-	}
-	note, err := h.repo.Update(platform.CurrentProfileID(r), id, req.Title, req.Content, req.IfUpdatedAt)
+	note, err := h.repo.Update(platform.CurrentProfileID(r), id, req.Title, req.Upload, req.IfUpdatedAt)
 	if err != nil {
 		platform.WriteError(w, err)
 		return

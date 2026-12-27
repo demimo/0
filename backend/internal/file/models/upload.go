@@ -1,20 +1,20 @@
 package models
 
-import "io"
+import "time"
 
 type Upload struct {
-	Reader io.Reader
-	Name   string
-	Type   string
-	Size   int64
+	ID   string
+	Name string
+	Type string
+	Size int64
 }
 
-func (u *Upload) Close() error {
-	if u == nil {
-		return nil
-	}
-	if closer, ok := u.Reader.(io.Closer); ok {
-		return closer.Close()
-	}
-	return nil
+func (u Upload) Key() string {
+	return "uploads/" + u.ID
+}
+
+type UploadTicket struct {
+	ID        string    `json:"upload_id"`
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
 }

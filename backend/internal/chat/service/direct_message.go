@@ -2,10 +2,8 @@ package service
 
 import (
 	"database/sql"
-	"io"
 
 	"backend/internal/chat/models"
-	filemodels "backend/internal/file/models"
 )
 
 func (s *ChatService) ListDirectMessages(profileID, otherID, afterID, beforeID int64, limit int) ([]*models.DirectMessage, error) {
@@ -19,7 +17,7 @@ func (s *ChatService) ListDirectMessages(profileID, otherID, afterID, beforeID i
 	return messages, nil
 }
 
-func (s *ChatService) SendDirectMessage(profileID, otherID int64, text string, upload *filemodels.Upload) (*models.DirectMessage, error) {
+func (s *ChatService) SendDirectMessage(profileID, otherID int64, text, uploadID string) (*models.DirectMessage, error) {
 
 	if profileID == otherID {
 		return nil, ErrSelfMessage
@@ -36,11 +34,9 @@ func (s *ChatService) SendDirectMessage(profileID, otherID int64, text string, u
 		Text:        text,
 	}
 
-	if err := s.saveAttachment(profileID, upload, &message.Attachment); err != nil {
-		return nil, err
-	}
-
-	err = s.directMessageRepo.Create(message)
+	err = s.saveMessage(profileID, uploadID, &message.Attachment, func(tx *sql.Tx) error {
+		return s.directMessageRepo.Create(tx, message)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -48,18 +44,18 @@ func (s *ChatService) SendDirectMessage(profileID, otherID int64, text string, u
 	return message, nil
 }
 
-func (s *ChatService) GetDirectMessageFile(profileID, otherID, messageID int64) (string, string, io.ReadCloser, error) {
+func (s *ChatService) GetDirectMessageFile(profileID, otherID, messageID int64) (string, error) {
 
 	message, err := s.directMessageRepo.GetByID(messageID)
 	if err != nil {
-		return "", "", nil, err
+		return "", err
 	}
 
 	inDialog := (message.AuthorID == profileID && message.RecipientID == otherID) ||
 		(message.AuthorID == otherID && message.RecipientID == profileID)
 	if !inDialog || message.FileID == nil {
-		return "", "", nil, sql.ErrNoRows
+		return "", sql.ErrNoRows
 	}
 
-	return s.openAttachment(*message.FileID)
+	return s.fileService.DownloadURL(*message.FileID)
 }

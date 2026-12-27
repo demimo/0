@@ -16,6 +16,7 @@ type UserService struct {
 	profileRepo *repository.ProfileRepo
 	sessionRepo *repository.SessionRepo
 	fileService *fileservice.FileService
+	profileData []ProfileData
 
 	failedLogins   map[string]*failedLogin
 	failedLoginsMu sync.Mutex

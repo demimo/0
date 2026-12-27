@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 
+	filehandler "backend/internal/file/handler"
 	"backend/internal/platform"
 )
 
@@ -38,15 +39,14 @@ func (h *ChatHandler) SendCompanyMessage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	text, file, ok := readMessage(w, r)
+	text, uploadID, ok := readMessage(w, r)
 	if !ok {
 		return
 	}
-	defer file.Close()
 
 	profileID := platform.CurrentProfileID(r)
 
-	message, err := h.chatService.SendCompanyMessage(profileID, companyID, text, file)
+	message, err := h.chatService.SendCompanyMessage(profileID, companyID, text, uploadID)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -71,12 +71,11 @@ func (h *ChatHandler) GetCompanyMessageFile(w http.ResponseWriter, r *http.Reque
 
 	profileID := platform.CurrentProfileID(r)
 
-	name, fileType, file, err := h.chatService.GetCompanyMessageFile(profileID, companyID, messageID)
+	url, err := h.chatService.GetCompanyMessageFile(profileID, companyID, messageID)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
 	}
-	defer file.Close()
 
-	writeFile(w, file, name, fileType)
+	filehandler.WriteDownload(w, url)
 }

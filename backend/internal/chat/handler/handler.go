@@ -2,14 +2,10 @@ package handler
 
 import (
 	"encoding/json"
-	"io"
-	"mime"
 	"net/http"
 	"strings"
 
 	"backend/internal/chat/service"
-	filehandler "backend/internal/file/handler"
-	filemodels "backend/internal/file/models"
 	"backend/internal/platform"
 )
 
@@ -43,46 +39,19 @@ func readListParams(w http.ResponseWriter, r *http.Request) (afterID, beforeID i
 	return afterID, beforeID, limit, true
 }
 
-func readMessage(w http.ResponseWriter, r *http.Request) (string, *filemodels.Upload, bool) {
-
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		var req struct {
-			Text string `json:"text"`
-		}
-		err := json.NewDecoder(r.Body).Decode(&req)
-		if err != nil {
-			platform.BadRequest(w, "неверный JSON")
-			return "", nil, false
-		}
-
-		text := strings.TrimSpace(req.Text)
-		if text == "" {
-			platform.BadRequest(w, "сообщение не может быть пустым")
-			return "", nil, false
-		}
-
-		return text, nil, true
+func readMessage(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	var req struct {
+		Text     string `json:"text"`
+		UploadID string `json:"upload_id"`
 	}
-
-	file, err := filehandler.ReadUpload(r)
-	if err != nil {
-		platform.WriteError(w, err)
-		return "", nil, false
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		platform.BadRequest(w, "неверный JSON")
+		return "", "", false
 	}
-	text := strings.TrimSpace(r.FormValue("text"))
-	if file == nil && text == "" {
+	text := strings.TrimSpace(req.Text)
+	if text == "" && req.UploadID == "" {
 		platform.BadRequest(w, "сообщение не может быть пустым")
-		return "", nil, false
+		return "", "", false
 	}
-
-	return text, file, true
-}
-
-func writeFile(w http.ResponseWriter, file io.Reader, name, contentType string) {
-
-	w.Header().Set("Content-Type", contentType)
-	disposition := mime.FormatMediaType("inline", map[string]string{"filename": name})
-	w.Header().Set("Content-Disposition", disposition)
-
-	io.Copy(w, file)
+	return text, req.UploadID, true
 }

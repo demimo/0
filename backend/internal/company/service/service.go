@@ -7,6 +7,7 @@ import (
 
 type CompanyService struct {
 	companyRepo *repository.CompanyRepo
+	companyData []CompanyData
 	memberRepo  *repository.MemberRepo
 	userService *userservice.UserService
 }

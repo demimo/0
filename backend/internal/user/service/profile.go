@@ -2,7 +2,6 @@ package service
 
 import (
 	"database/sql"
-	"io"
 	"strings"
 
 	filemodels "backend/internal/file/models"
@@ -70,62 +69,55 @@ func (s *UserService) UpdateProfile(accountID int64, displayName, bio *string) (
 	return profile, nil
 }
 
-func (s *UserService) SetAvatar(accountID int64, upload filemodels.Upload) (*models.Profile, error) {
-
-	if !strings.HasPrefix(upload.Type, "image/") {
-		return nil, ErrNotImage
-	}
-
+func (s *UserService) SetAvatar(accountID int64, uploadID string) (*models.Profile, error) {
 	profile, err := s.profileRepo.GetByAccountID(accountID)
 	if err != nil {
 		return nil, err
 	}
-
-	file, err := s.fileService.Save(profile.ID, upload)
-	if err != nil {
-		return nil, err
-	}
-
-	profile.AvatarFileID = &file.ID
-	err = s.profileRepo.Update(profile)
-	if err != nil {
-		return nil, err
-	}
-
-	return profile, nil
+	err = s.fileService.SaveLinked(profile.ID, uploadID, func(tx *sql.Tx, file *filemodels.File) error {
+		if !strings.HasPrefix(file.Type, "image/") {
+			return ErrNotImage
+		}
+		profile.AvatarFileID = &file.ID
+		return s.updateAvatar(tx, profile)
+	})
+	return profile, err
 }
 
 func (s *UserService) DeleteAvatar(accountID int64) (*models.Profile, error) {
-
 	profile, err := s.profileRepo.GetByAccountID(accountID)
 	if err != nil {
 		return nil, err
 	}
-
 	profile.AvatarFileID = nil
-	err = s.profileRepo.Update(profile)
-	if err != nil {
-		return nil, err
-	}
-
-	return profile, nil
+	err = s.profileRepo.InTx(func(tx *sql.Tx) error {
+		return s.updateAvatar(tx, profile)
+	})
+	return profile, err
 }
 
-func (s *UserService) GetAvatar(profileID int64) (string, io.ReadCloser, error) {
+func (s *UserService) updateAvatar(tx *sql.Tx, profile *models.Profile) error {
+	oldID, err := s.profileRepo.UpdateAvatar(tx, profile)
+	if err != nil {
+		return err
+	}
+	return s.releaseAvatar(tx, oldID)
+}
 
+func (s *UserService) releaseAvatar(tx *sql.Tx, id *int64) error {
+	if id == nil {
+		return nil
+	}
+	return s.fileService.Release(tx, []int64{*id})
+}
+
+func (s *UserService) GetAvatar(profileID int64) (string, error) {
 	profile, err := s.profileRepo.GetByID(profileID)
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
-
 	if profile.AvatarFileID == nil {
-		return "", nil, sql.ErrNoRows
+		return "", sql.ErrNoRows
 	}
-
-	file, reader, err := s.fileService.Open(*profile.AvatarFileID)
-	if err != nil {
-		return "", nil, err
-	}
-
-	return file.Type, reader, nil
+	return s.fileService.DownloadURL(*profile.AvatarFileID)
 }

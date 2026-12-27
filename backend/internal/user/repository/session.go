@@ -87,6 +87,11 @@ func (r *SessionRepo) Delete(id int64) error {
 	return err
 }
 
+func (r *SessionRepo) DeleteExpired() error {
+	_, err := r.db.Exec("DELETE FROM sessions WHERE expires_at < now()")
+	return err
+}
+
 func (r *SessionRepo) DeleteByToken(token string) error {
 
 	_, err := r.db.Exec(`DELETE FROM sessions WHERE token = $1`, token)

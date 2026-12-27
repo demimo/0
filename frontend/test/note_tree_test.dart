@@ -12,6 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'drive_client.dart';
+
 http.Response jsonResponse(Object value) =>
     http.Response.bytes(utf8.encode(jsonEncode(value)), 200);
 
@@ -57,15 +59,12 @@ void main() {
       final update = Completer<http.Response>();
       final operations = <String>[];
       final notes = Notes(
-        Api(
-          MockClient((r) async {
-            operations.add('${r.method} ${r.url.path}');
-            if (r.method == 'GET') return jsonResponse(note(1));
-            if (r.method == 'PUT') return update.future;
-            return http.Response('', 204);
-          }),
-          'http://localhost',
-        ),
+        driveClient((r) async {
+          operations.add('${r.method} ${r.url.path}');
+          if (r.method == 'GET') return jsonResponse(note(1));
+          if (r.method == 'PUT') return update.future;
+          return http.Response('', 204);
+        }),
       );
       addTearDown(notes.dispose);
       final tree = notes.tree;

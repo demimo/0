@@ -49,6 +49,9 @@ func TestAvatar(t *testing.T) {
 	if res.body["avatar_id"] != nil {
 		t.Fatal("avatar_id остался после удаления")
 	}
+	if used := me.do("GET", "/me/storage", nil).body["used"]; used != float64(0) {
+		t.Fatalf("место после удаления аватара: %v", used)
+	}
 	status, _, _ = newClient(t).download(avatar)
 	if status != http.StatusNotFound {
 		t.Fatalf("аватар после удаления: код %d", status)

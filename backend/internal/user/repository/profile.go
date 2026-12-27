@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 
+	"backend/internal/platform"
 	"backend/internal/user/models"
 )
 
@@ -78,9 +79,22 @@ func (r *ProfileRepo) GetByAccountID(accountID int64) (*models.Profile, error) {
 func (r *ProfileRepo) Update(p *models.Profile) error {
 
 	_, err := r.db.Exec(
-		`UPDATE profiles SET display_name = $1, avatar_file_id = $2, bio = $3
-		 WHERE id = $4`,
-		p.DisplayName, p.AvatarFileID, p.Bio, p.ID,
+		`UPDATE profiles SET display_name = $1, bio = $2
+		 WHERE id = $3`,
+		p.DisplayName, p.Bio, p.ID,
 	)
 	return err
+}
+
+func (r *ProfileRepo) InTx(run func(*sql.Tx) error) error {
+	return platform.InTx(r.db, run)
+}
+
+func (r *ProfileRepo) UpdateAvatar(tx *sql.Tx, p *models.Profile) (*int64, error) {
+	var oldID *int64
+	if err := tx.QueryRow("SELECT avatar_file_id FROM users.profiles WHERE id=$1 FOR UPDATE", p.ID).Scan(&oldID); err != nil {
+		return nil, err
+	}
+	_, err := tx.Exec("UPDATE users.profiles SET avatar_file_id=$1 WHERE id=$2", p.AvatarFileID, p.ID)
+	return oldID, err
 }

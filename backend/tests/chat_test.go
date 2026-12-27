@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-	"time"
 )
 
 func TestCompanyChat(t *testing.T) {
@@ -106,13 +105,7 @@ func TestDeleteOwnerRemovesCompany(t *testing.T) {
 
 	expect(t, "удаление аккаунта", owner.do("DELETE", "/me", nil), http.StatusNoContent)
 
-	interval, _ := time.ParseDuration(envValue("CLEANUP_INTERVAL"))
-	deadline := time.Now().Add(3*interval + 5*time.Second)
 	list := user.do("GET", "/companies", nil).list
-	for len(list) != 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Second)
-		list = user.do("GET", "/companies", nil).list
-	}
 	if len(list) != 0 {
 		t.Fatalf("компания без владельца не удалена: %v", list)
 	}
@@ -127,13 +120,7 @@ func TestDeleteCompanyRemovesTasks(t *testing.T) {
 
 	expect(t, "удаление компании", owner.do("DELETE", fmt.Sprintf("/companies/%d", companyID), nil), http.StatusNoContent)
 
-	interval, _ := time.ParseDuration(envValue("CLEANUP_INTERVAL"))
-	deadline := time.Now().Add(2*interval + 5*time.Second)
 	task := owner.do("GET", fmt.Sprintf("/company-tasks/%d", taskID), nil)
-	for task.status != http.StatusNotFound && time.Now().Before(deadline) {
-		time.Sleep(time.Second)
-		task = owner.do("GET", fmt.Sprintf("/company-tasks/%d", taskID), nil)
-	}
 	expect(t, "задача после удаления", task, http.StatusNotFound)
 
 	expect(t, "личная задача", worker.do("GET", fmt.Sprintf("/personal-tasks/%d", int64(personal.body["id"].(float64))), nil), http.StatusOK)

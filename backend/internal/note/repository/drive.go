@@ -15,8 +15,7 @@ import (
 type ObjectStorage interface {
 	PutAt(key string, reader io.Reader, size int64, contentType string) error
 	Copy(from, to string) error
-	Get(key string) (io.ReadCloser, error)
-	Delete(key string) error
+	DownloadURL(key, name string) (string, error)
 }
 
 type driveTx struct {
@@ -85,15 +84,7 @@ func (tx *driveTx) key(parent *int64, deleted bool, suffix string) (string, erro
 		}
 	}
 	path := prefix + dirs + suffix
-	// Регистрируем объект отдельным запросом до PUT. Удаление заявки
-	// фиксируется в одной транзакции с метаданными файла. При откате
-	// или аварийном завершении заявка остаётся для фоновой очистки.
-	if _, err := tx.repo.db.Exec("INSERT INTO retired_objects(key) VALUES ($1)", path); err != nil {
-		return "", err
-	}
-	var reserved string
-	err := tx.QueryRow("DELETE FROM retired_objects WHERE key=$1 RETURNING key", path).Scan(&reserved)
-	return reserved, err
+	return path, tx.repo.files.ReserveObject(tx.Tx, path)
 }
 
 // При автосохранении нужны только предки одной заметки, при переносе
@@ -122,6 +113,16 @@ func (tx *driveTx) loadFolders(parent *int64) error {
 
 func (tx *driveTx) write(n *object, upload *filemodels.Upload, clone bool) error {
 	var delta int64
+	var legacy string
+	if upload == nil && n.FileID == nil {
+		// Создание пустой заметки или разовый перенос текста из PostgreSQL.
+		if tx.migrating {
+			if err := tx.QueryRow("SELECT content FROM notes WHERE id=$1", n.ID).Scan(&legacy); err != nil {
+				return err
+			}
+		}
+		upload = &filemodels.Upload{Type: models.TextType, Size: int64(len(legacy))}
+	}
 	if upload != nil {
 		delta = upload.Size
 		if n.FileSize != nil {
@@ -143,35 +144,35 @@ func (tx *driveTx) write(n *object, upload *filemodels.Upload, clone bool) error
 	if err != nil {
 		return err
 	}
-	if upload != nil {
-		err = tx.repo.storage.PutAt(key, upload.Reader, upload.Size, upload.Type)
-	} else {
+	switch {
+	case upload == nil:
 		err = tx.repo.storage.Copy(n.key, key)
+	case upload.ID == "":
+		err = tx.repo.storage.PutAt(key, strings.NewReader(legacy), upload.Size, upload.Type)
+	default:
+		err = tx.repo.files.StoreUpload(upload, key)
 	}
 	if err != nil {
 		return err
 	}
 
+	file := &filemodels.File{
+		Key: key, Name: n.Filename, Size: *n.FileSize, Type: *n.FileType, AuthorID: tx.profile,
+	}
 	if n.FileID != nil && !clone {
-		if _, err := tx.Exec(`UPDATE files.files SET key=$2, name=$3, size=$4 WHERE id=$1`,
-			n.FileID, key, n.Filename, n.FileSize); err != nil {
-			return err
-		}
-		_, err = tx.Exec("INSERT INTO retired_objects(key) VALUES ($1)", n.key)
+		file.ID = *n.FileID
+		return tx.repo.files.ReplaceObject(tx.Tx, file, n.key)
+	}
+	// В квоте объединяем только копии неизменяемых загрузок.
+	var copyOf *int64
+	if !n.Editable {
+		copyOf = n.FileID
+	}
+	if err := tx.repo.files.CreateObject(tx.Tx, file, copyOf); err != nil {
 		return err
 	}
-	// На этапе SQL-копирования file_id указывает на источник. У каждой
-	// новой записи будет собственный объект, в том числе у вложенных копий.
-	var id int64
-	err = tx.QueryRow(`INSERT INTO files.files (author_id, key, name, type, size, copy_of)
-        VALUES ($1,$2,$3,$4,$5, CASE WHEN $6 THEN NULL ELSE
-            (SELECT COALESCE(copy_of,id) FROM files.files WHERE id=$7) END)
-        RETURNING id`, tx.profile, key, n.Filename, n.FileType, n.FileSize, n.Editable, n.FileID).Scan(&id)
-	if err != nil {
-		return err
-	}
-	n.FileID = &id
-	_, err = tx.Exec("UPDATE notes SET file_id=$2, content='' WHERE id=$1", n.ID, id)
+	n.FileID = &file.ID
+	_, err = tx.Exec("UPDATE notes SET file_id=$2, content='' WHERE id=$1", n.ID, file.ID)
 	return err
 }
 
@@ -251,21 +252,12 @@ func (tx *driveTx) sync(roots models.Selection, clone bool) error {
 	seen := make(map[int64]bool)
 	for i := range items {
 		n := &items[i]
-		var upload *filemodels.Upload
 		duplicate := clone
-		if tx.migrating {
-			if n.FileID == nil {
-				var text string
-				if err := tx.QueryRow("SELECT content FROM notes WHERE id=$1", n.ID).Scan(&text); err != nil {
-					return err
-				}
-				upload = textUpload(text)
-			} else {
-				duplicate = seen[*n.FileID]
-				seen[*n.FileID] = true
-			}
+		if tx.migrating && n.FileID != nil {
+			duplicate = seen[*n.FileID]
+			seen[*n.FileID] = true
 		}
-		if err := tx.write(n, upload, duplicate); err != nil {
+		if err := tx.write(n, nil, duplicate); err != nil {
 			return err
 		}
 	}

@@ -20,7 +20,7 @@ func TestNoteTrash(t *testing.T) {
 	}
 	root := create("Проект", nil)
 	child := create("Май", root)
-	first := a.do("POST", base, map[string]any{"folder_id": child, "content": "текст"}).body["id"]
+	first := a.createText("текст", child).body["id"]
 	second := a.do("POST", base, map[string]any{"folder_id": child}).body["id"]
 	path := func(id any) string { return fmt.Sprintf("%s/%.0f", base, id) }
 	folder := map[string]any{"folder_ids": []any{root}}
@@ -48,7 +48,7 @@ func TestNoteTrash(t *testing.T) {
 		t.Fatalf("не все папки восстановлены: %v", res.body)
 	}
 	saved := a.do("GET", path(first), nil)
-	if saved.body["content"] != "текст" || saved.body["folder_id"] != child {
+	if a.readText(saved) != "текст" || saved.body["folder_id"] != child {
 		t.Fatalf("потерян текст или связь: %v", saved.body)
 	}
 	expect(t, "отдельная запись остаётся в корзине", a.do("GET", path(second), nil), http.StatusNotFound)
@@ -91,7 +91,7 @@ func TestNoteFiles(t *testing.T) {
 	check(b, file, http.StatusNotFound)
 	check(a, file, http.StatusOK)
 	expect(t, "нулевой размер", a.sendFile(base+"/upload", "", "empty.txt", "text/plain", nil), http.StatusCreated)
-	expect(t, "текстовые изменения файла запрещены", a.do("PUT", path, map[string]string{"content": "x"}), http.StatusBadRequest)
+	expect(t, "текстовые изменения файла запрещены", a.do("PUT", path, a.noteText("x")), http.StatusBadRequest)
 	expect(t, "переименование", a.do("PUT", path, map[string]string{"title": "май.png"}), http.StatusOK)
 	list := a.do("GET", base, nil).list
 	if len(list) != 2 || list[0].(map[string]any)["file_size"] != float64(0) || list[1].(map[string]any)["title"] != "май.png" || list[1].(map[string]any)["file_size"] != float64(len(data)) {

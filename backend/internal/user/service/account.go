@@ -1,7 +1,9 @@
 package service
 
 import (
+	"database/sql"
 	"errors"
+	"time"
 
 	"backend/internal/platform/random"
 	"backend/internal/user/models"
@@ -95,7 +97,25 @@ func (s *UserService) RegenerateSecretCode(id int64) (string, error) {
 	return code, nil
 }
 
-func (s *UserService) DeleteAccount(id int64) error {
+type ProfileData interface {
+	DeleteProfileData(tx *sql.Tx, profileID int64) error
+}
 
-	return s.accountRepo.Delete(id)
+func (s *UserService) OnProfileDelete(modules ...ProfileData) {
+	s.profileData = modules
+}
+
+func (s *UserService) DeleteAccount(id int64) error {
+	return s.accountRepo.Delete(id, func(tx *sql.Tx, profileID int64, avatarID *int64) error {
+		for _, module := range s.profileData {
+			if err := module.DeleteProfileData(tx, profileID); err != nil {
+				return err
+			}
+		}
+		return s.releaseAvatar(tx, avatarID)
+	})
+}
+
+func (s *UserService) Cleanup(_ time.Time) error {
+	return s.sessionRepo.DeleteExpired()
 }

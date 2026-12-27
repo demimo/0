@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -119,20 +118,14 @@ func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) SetAvatar(w http.ResponseWriter, r *http.Request) {
-	upload, err := filehandler.ReadUpload(r)
-	if err != nil {
-		platform.WriteError(w, err)
+	var req struct {
+		UploadID string `json:"upload_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UploadID == "" {
+		platform.BadRequest(w, "нужна загруженная картинка")
 		return
 	}
-	if upload == nil {
-		platform.BadRequest(w, "нужна картинка в поле file")
-		return
-	}
-	defer upload.Close()
-
-	accountID := platform.CurrentAccountID(r)
-
-	profile, err := h.userService.SetAvatar(accountID, *upload)
+	profile, err := h.userService.SetAvatar(platform.CurrentAccountID(r), req.UploadID)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -162,14 +155,10 @@ func (h *UserHandler) GetAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	contentType, file, err := h.userService.GetAvatar(id)
+	url, err := h.userService.GetAvatar(id)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
 	}
-	defer file.Close()
-
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000")
-	io.Copy(w, file)
+	filehandler.WriteDownload(w, url)
 }

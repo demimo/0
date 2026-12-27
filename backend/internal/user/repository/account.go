@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 
+	"backend/internal/platform"
 	"backend/internal/user/models"
 )
 
@@ -93,8 +94,15 @@ func (r *AccountRepo) Update(a *models.Account) error {
 	return mapErr(err)
 }
 
-func (r *AccountRepo) Delete(id int64) error {
-
-	_, err := r.db.Exec(`DELETE FROM accounts WHERE id = $1`, id)
-	return err
+func (r *AccountRepo) Delete(id int64, onDelete func(*sql.Tx, int64, *int64) error) error {
+	return platform.InTx(r.db, func(tx *sql.Tx) error {
+		var profileID int64
+		var avatarID *int64
+		err := tx.QueryRow(`DELETE FROM accounts a USING profiles p
+			WHERE a.id=$1 AND p.account_id=a.id RETURNING p.id, p.avatar_file_id`, id).Scan(&profileID, &avatarID)
+		if err != nil {
+			return err
+		}
+		return onDelete(tx, profileID, avatarID)
+	})
 }

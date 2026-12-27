@@ -157,5 +157,5 @@ func (s *TaskService) DeleteCompanyTask(profileID, taskID int64) error {
 		return companyservice.ErrForbidden
 	}
 
-	return s.companyTaskRepo.Delete(taskID)
+	return s.companyTaskRepo.Delete(taskID, s.messages.DeleteCompanyTaskMessages)
 }

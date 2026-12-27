@@ -2,12 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/api.dart';
 import 'package:frontend/app.dart';
 import 'package:frontend/widgets/new_task_dialog.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'drive_client.dart';
 
 void main() {
   Future<void> start(
@@ -16,31 +16,28 @@ void main() {
     List<Map<String, dynamic>> companies = const [],
   }) async {
     final notes = <Map<String, dynamic>>[];
-    final api = Api(
-      MockClient((r) async {
-        final path = r.url.path;
-        Object result = [];
-        if (path == '/me' || path == '/me/profile') {
-          result = {'id': 1};
-        } else if (path == '/companies') {
-          result = companies;
-        } else if (path == '/me/notes' && r.method == 'POST') {
-          notes.add({
-            'id': notes.length + 1,
-            'title': 'Untitled-${notes.length + 1}',
-            'content': '',
-            'updated_at': '2026-01-01T12:00:00Z',
-          });
-          result = notes.last;
-        } else if (path.startsWith('/me/notes/')) {
-          final note = notes[int.parse(r.url.pathSegments.last) - 1];
-          if (r.method == 'PUT') note.addAll(jsonDecode(r.body));
-          result = note;
-        }
-        return http.Response.bytes(utf8.encode(jsonEncode(result)), 200);
-      }),
-      'http://localhost',
-    );
+    final api = driveClient((r) async {
+      final path = r.url.path;
+      Object result = [];
+      if (path == '/me' || path == '/me/profile') {
+        result = {'id': 1};
+      } else if (path == '/companies') {
+        result = companies;
+      } else if (path == '/me/notes' && r.method == 'POST') {
+        notes.add({
+          'id': notes.length + 1,
+          'title': 'Untitled-${notes.length + 1}',
+          'content': '',
+          'updated_at': '2026-01-01T12:00:00Z',
+        });
+        result = notes.last;
+      } else if (path.startsWith('/me/notes/')) {
+        final note = notes[int.parse(r.url.pathSegments.last) - 1];
+        if (r.method == 'PUT') note.addAll(jsonDecode(r.body));
+        result = note;
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(result)), 200);
+    });
     await tester.pumpWidget(App(api: api, onThemeChanged: theme));
     await tester.pumpAndSettle();
   }

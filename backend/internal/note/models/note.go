@@ -15,14 +15,19 @@ func Filename(title string, editable bool) string {
 	return title
 }
 
+type Upload struct {
+	UploadID string  `json:"upload_id"`
+	Preview  *string `json:"preview"`
+}
+
 type Note struct {
 	FileID *int64 `json:"-"`
 	FileInfo
-	ID        int64     `json:"id"`
-	FolderID  *int64    `json:"folder_id"`
-	Title     string    `json:"title"`
-	Content   string    `json:"content"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID          int64     `json:"id"`
+	FolderID    *int64    `json:"folder_id"`
+	Title       string    `json:"title"`
+	DownloadURL string    `json:"download_url,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type Summary struct {
