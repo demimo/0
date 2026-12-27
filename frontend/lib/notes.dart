@@ -3,20 +3,20 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'note_tree.dart';
 
 class Notes extends ChangeNotifier {
-  Notes(this.api);
+  Notes(this.api) : tree = NoteTree(api);
 
   final Api api;
+  final NoteTree tree;
   final text = TextEditingController();
-  final items = <Map<String, dynamic>>[];
+  Iterable<Map<String, dynamic>> get items => tree.items.values;
   int? id;
+  int? _newFolderId;
   String title = '';
   bool get isOpen => title.isNotEmpty;
-  bool loading = false;
-  bool more = true;
   bool opening = false;
-  String? listError;
   String? saveError;
 
   Timer? _timer;
@@ -28,45 +28,21 @@ class Notes extends ChangeNotifier {
   String _error(Object e) =>
       e is ApiException ? e.message : 'Нет связи с сервером';
 
-  Future<void> loadMore() async {
-    if (loading || !more || _disposed) return;
-    loading = true;
-    listError = null;
-    notifyListeners();
-    try {
-      final page = await api.notes(
-        beforeId: items.isEmpty ? 0 : items.last['id'],
-      );
-      if (_disposed) return;
-      final known = items.map((n) => n['id']).toSet();
-      items.addAll(
-        page.cast<Map<String, dynamic>>().where(
-          (n) => !known.contains(n['id']),
-        ),
-      );
-      more = page.isNotEmpty;
-    } catch (e) {
-      listError = _error(e);
-    } finally {
-      loading = false;
-      if (!_disposed) notifyListeners();
-    }
-  }
-
-  Future<bool> open([int? noteId]) async {
+  Future<bool> open([int? noteId, int? folderId]) async {
     if (opening) return false;
     if (noteId != null && id == noteId) return true;
     opening = true;
+    notifyListeners();
     try {
       if ((pending && !await save()) || _disposed) return false;
       if (noteId == null) {
         id = null;
+        _newFolderId = folderId;
         title = 'Новая заметка';
         text.clear();
         _dirty = true;
         unawaited(save());
       } else {
-        notifyListeners();
         final note = await api.note(noteId);
         if (_disposed) return false;
         _remember(note);
@@ -74,8 +50,11 @@ class Notes extends ChangeNotifier {
       }
       return true;
     } catch (e) {
-      if (e is ApiException && e.status == 404) {
-        items.removeWhere((n) => n['id'] == noteId);
+      if (!_disposed &&
+          e is ApiException &&
+          e.status == 404 &&
+          noteId != null) {
+        tree.remove({noteRef(noteId)});
       }
       rethrow;
     } finally {
@@ -84,22 +63,17 @@ class Notes extends ChangeNotifier {
     }
   }
 
-  void _remember(Map<String, dynamic> note) {
+  void _remember(Map<String, dynamic> note, {bool created = false}) {
     if (!_dirty || id == null) title = note['title'];
     id = note['id'];
     final content = note['content'] as String;
-    final index = items.indexWhere((n) => n['id'] == id);
-    final entry = {
+    tree.remember({
       'id': id,
+      'folder_id': note['folder_id'],
       'title': title,
       'updated_at': note['updated_at'],
       'preview': content.characters.take(100).toString(),
-    };
-    if (index < 0) {
-      items.insert(0, entry);
-    } else {
-      items[index] = entry;
-    }
+    }, created: created);
   }
 
   void rename(String name) {
@@ -136,10 +110,10 @@ class Notes extends ChangeNotifier {
       while (_dirty && !_disposed) {
         _dirty = false;
         final note = id == null
-            ? await api.createNote(text.text)
+            ? await api.createNote(text.text, folderId: _newFolderId)
             : await api.updateNote(id!, title: title, content: text.text);
         if (_disposed) return false;
-        _remember(note);
+        _remember(note, created: id == null);
       }
       return true;
     } catch (e) {
@@ -147,6 +121,37 @@ class Notes extends ChangeNotifier {
       saveError = _error(e);
       return false;
     }
+  }
+
+  // Сначала завершаем автосохранение, чтобы запоздалый ответ не вернул
+  // заметку в исходную папку или не восстановил её после удаления.
+  Future<void> apply(
+    NoteOperation action,
+    Set<NoteRef> refs, [
+    int? target,
+  ]) async {
+    if (opening) return;
+    opening = true;
+    notifyListeners();
+    try {
+      if (!await save() || _disposed) return;
+      await tree.apply(action, refs, target);
+      if (!_disposed &&
+          action == NoteOperation.delete &&
+          id != null &&
+          !tree.items.containsKey(id)) {
+        _clear();
+      }
+    } finally {
+      opening = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  void _clear() {
+    id = null;
+    title = '';
+    text.clear();
   }
 
   Future<void> close({bool delete = false}) async {
@@ -158,11 +163,9 @@ class Notes extends ChangeNotifier {
       if (delete && id != null) {
         await api.deleteNote(id!);
         if (_disposed) return;
-        items.removeWhere((n) => n['id'] == id);
+        tree.remove({noteRef(id!)});
       }
-      id = null;
-      title = '';
-      text.clear();
+      _clear();
     } finally {
       opening = false;
       if (!_disposed) notifyListeners();
@@ -173,6 +176,7 @@ class Notes extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    tree.dispose();
     text.dispose();
     super.dispose();
   }

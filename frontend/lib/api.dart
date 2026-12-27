@@ -6,6 +6,8 @@ import 'package:http_parser/http_parser.dart';
 
 import 'file_type.dart';
 
+enum NoteOperation { move, copy, delete }
+
 class ApiException implements Exception {
   final int status;
   final String message;
@@ -60,10 +62,18 @@ class Api {
       _send('POST', '/login', {'login': login, 'password': password});
   Future<void> logout() => _send('POST', '/logout');
 
-  Future<List<dynamic>> notes({int beforeId = 0}) async =>
-      await _send('GET', '/me/notes?before_id=$beforeId');
-  Future<Map<String, dynamic>> createNote(String content) async =>
-      await _send('POST', '/me/notes', {'content': content});
+  Future<List<dynamic>> notes({int beforeId = 0, int? folderId}) async =>
+      await _send(
+        'GET',
+        '/me/notes?before_id=$beforeId&folder_id=${folderId ?? 0}',
+      );
+  Future<Map<String, dynamic>> createNote(
+    String content, {
+    int? folderId,
+  }) async => await _send('POST', '/me/notes', {
+    'content': content,
+    'folder_id': ?folderId,
+  });
   Future<Map<String, dynamic>> note(int id) async =>
       await _send('GET', '/me/notes/$id');
   Future<Map<String, dynamic>> updateNote(
@@ -75,6 +85,28 @@ class Api {
     'content': ?content,
   });
   Future<void> deleteNote(int id) => _send('DELETE', '/me/notes/$id');
+
+  Future<List<dynamic>> noteFolders() async =>
+      await _send('GET', '/me/note-folders');
+  Future<Map<String, dynamic>> createNoteFolder(
+    String name,
+    int? parentId,
+  ) async => await _send('POST', '/me/note-folders', {
+    'name': name,
+    'parent_id': ?parentId,
+  });
+  Future<void> renameNoteFolder(int id, String name) =>
+      _send('PUT', '/me/note-folders/$id', {'name': name});
+  Future<void> changeNotes(
+    NoteOperation operation, {
+    required List<int> noteIds,
+    required List<int> folderIds,
+    int? target,
+  }) => _send('POST', '/me/notes/${operation.name}', {
+    'note_ids': noteIds,
+    'folder_ids': folderIds,
+    'folder_id': target,
+  });
 
   Future<Map<String, dynamic>> me() async => await _send('GET', '/me');
   Future<void> changeLogin(String login) =>

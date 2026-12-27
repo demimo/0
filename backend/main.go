@@ -207,6 +207,12 @@ func main() {
 	mux.HandleFunc("GET /me/notes/{id}", requireAuth(noteHandler.Get))
 	mux.HandleFunc("PUT /me/notes/{id}", requireAuth(noteHandler.Update))
 	mux.HandleFunc("DELETE /me/notes/{id}", requireAuth(noteHandler.Delete))
+	mux.HandleFunc("GET /me/note-folders", requireAuth(noteHandler.Folders))
+	mux.HandleFunc("POST /me/note-folders", requireAuth(noteHandler.CreateFolder))
+	mux.HandleFunc("PUT /me/note-folders/{id}", requireAuth(noteHandler.RenameFolder))
+	mux.HandleFunc("POST /me/notes/move", requireAuth(noteHandler.Apply(noterepository.Move)))
+	mux.HandleFunc("POST /me/notes/copy", requireAuth(noteHandler.Apply(noterepository.Copy)))
+	mux.HandleFunc("POST /me/notes/delete", requireAuth(noteHandler.Apply(noterepository.Delete)))
 
 	mux.HandleFunc("GET /me/chats", requireAuth(chatHandler.ListChats))
 	mux.HandleFunc("GET /company-tasks/{id}/messages", requireAuth(chatHandler.ListCompanyTaskMessages))

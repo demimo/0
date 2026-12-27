@@ -29,7 +29,16 @@ func (h *NoteHandler) List(w http.ResponseWriter, r *http.Request) {
 		platform.BadRequest(w, "неверный limit")
 		return
 	}
-	list, err := h.repo.List(platform.CurrentProfileID(r), beforeID, limit)
+	var folderID *int64
+	if r.URL.Query().Has("folder_id") {
+		id, err := platform.QueryID(r, "folder_id")
+		if err != nil || id < 0 {
+			platform.BadRequest(w, "неверный folder_id")
+			return
+		}
+		folderID = &id
+	}
+	list, err := h.repo.List(platform.CurrentProfileID(r), beforeID, limit, folderID)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -39,13 +48,18 @@ func (h *NoteHandler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *NoteHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Content string `json:"content"`
+		Content  string `json:"content"`
+		FolderID *int64 `json:"folder_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.ContainsRune(req.Content, 0) {
 		platform.BadRequest(w, "неверное содержимое заметки")
 		return
 	}
-	note, err := h.repo.Create(platform.CurrentProfileID(r), req.Content)
+	if req.FolderID != nil && *req.FolderID < 1 {
+		platform.BadRequest(w, "неверный folder_id")
+		return
+	}
+	note, err := h.repo.Create(platform.CurrentProfileID(r), req.Content, req.FolderID)
 	if err != nil {
 		platform.WriteError(w, err)
 		return
@@ -67,6 +81,10 @@ func (h *NoteHandler) Get(w http.ResponseWriter, r *http.Request) {
 	platform.WriteJSON(w, http.StatusOK, note)
 }
 
+func validName(name string) bool {
+	return name != "" && utf8.RuneCountInString(name) <= 120 && !strings.ContainsAny(name, "\r\n\x00")
+}
+
 func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := platform.PathID(r, "id")
 	if err != nil || id < 1 {
@@ -83,7 +101,7 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Title != nil {
 		*req.Title = strings.TrimSpace(*req.Title)
-		if *req.Title == "" || utf8.RuneCountInString(*req.Title) > 120 || strings.ContainsAny(*req.Title, "\r\n\x00") {
+		if !validName(*req.Title) {
 			platform.BadRequest(w, "название должно содержать от 1 до 120 символов в одну строку")
 			return
 		}

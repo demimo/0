@@ -1,106 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../dates.dart';
 import '../notes.dart';
-
-class NotesList extends StatelessWidget {
-  const NotesList({super.key, required this.notes, required this.onOpen});
-  final Notes notes;
-  final void Function([int? id]) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: notes,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Заметки'),
-          actions: [
-            IconButton(
-              tooltip: 'Новая заметка (Alt+N)',
-              onPressed: onOpen,
-              icon: const Icon(Icons.note_add_outlined, size: 21),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(8),
-          children: [
-            if (notes.listError != null)
-              ListTile(
-                title: Text(
-                  notes.listError!,
-                  style: TextStyle(color: colors.error),
-                ),
-                trailing: IconButton(
-                  tooltip: 'Повторить',
-                  onPressed: notes.loadMore,
-                  icon: const Icon(Icons.refresh),
-                ),
-              ),
-            if (notes.items.isEmpty &&
-                !notes.loading &&
-                notes.listError == null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
-                child: Text(
-                  'Здесь появятся ваши заметки',
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-              ),
-            for (final note in notes.items)
-              ListTile(
-                key: ValueKey(note['id']),
-                selected: note['id'] == notes.id,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                horizontalTitleGap: 10,
-                leading: const Icon(Icons.description_outlined, size: 21),
-                title: Text(
-                  note['title'],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w500,
-                    fontSize: 14,
-                  ),
-                ),
-                subtitle: Text(
-                  _preview(note['preview']),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Text(
-                  formatMessageTime(note['updated_at'], inChatList: true),
-                  style: Theme.of(context).textTheme.labelSmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
-                ),
-                onTap: () => onOpen(note['id']),
-              ),
-            if (notes.loading)
-              const LinearProgressIndicator()
-            else if (notes.more && notes.listError == null)
-              Builder(
-                builder: (context) {
-                  // ListView создаёт этот элемент при приближении к концу списка.
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (context.mounted) notes.loadMore();
-                  });
-                  return const SizedBox.shrink();
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _preview(String content) {
-    final value = content.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return value.isEmpty ? 'Без текста' : value;
-  }
-}
+import 'note_dialogs.dart';
 
 class NoteEditor extends StatelessWidget {
   const NoteEditor({
@@ -117,56 +18,21 @@ class NoteEditor extends StatelessWidget {
   final VoidCallback onShowList;
 
   Future<void> _rename(BuildContext context) async {
-    var name = notes.title;
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Переименовать заметку'),
-        content: TextFormField(
-          initialValue: name,
-          autofocus: true,
-          maxLength: 120,
-          onChanged: (value) => name = value,
-          onFieldSubmitted: (value) => Navigator.pop(ctx, value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, name.trim()),
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
+    final result = await noteNameDialog(
+      context,
+      'Переименовать заметку',
+      initial: notes.title,
     );
-    if (result != null && result.isNotEmpty && result != notes.title) {
+    if (result != null && context.mounted && result != notes.title) {
       notes.rename(result);
     }
   }
 
   Future<void> _delete(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Удалить заметку?'),
-        content: Text(
-          '«${notes.title}» будет удалена без возможности восстановления.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    if (!await confirmNoteDelete(context, name: notes.title) ||
+        !context.mounted) {
+      return;
+    }
     try {
       await notes.close(delete: true);
     } catch (_) {

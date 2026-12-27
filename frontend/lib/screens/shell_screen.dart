@@ -7,6 +7,7 @@ import '../widgets/workspace.dart';
 import 'companies_screen.dart';
 import 'home_screen.dart';
 import 'messages_screen.dart';
+import 'notes_list.dart';
 import 'notes_screen.dart';
 import 'tasks_screen.dart';
 
@@ -54,7 +55,8 @@ class _ShellScreenState extends State<ShellScreen> {
   @override
   void initState() {
     super.initState();
-    _notes.loadMore();
+    _notes.tree.loadFolders();
+    _notes.tree.loadMore();
     _lifecycle = AppLifecycleListener(onInactive: _notes.save);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
   }
@@ -97,6 +99,11 @@ class _ShellScreenState extends State<ShellScreen> {
       });
     }
     if (!dismissed && _selected != null && !_collapsed) {
+      if (_selected == _Section.notes &&
+          (!_compact || !_showDetail) &&
+          _notes.tree.cancelSelection()) {
+        return KeyEventResult.handled;
+      }
       _collapse();
     }
     return KeyEventResult.handled;
@@ -150,7 +157,9 @@ class _ShellScreenState extends State<ShellScreen> {
     }
   }
 
-  Future<void> _openNote([int? id]) async {
+  void _newNote() => _openNote(null, _notes.tree.currentFolder);
+
+  Future<void> _openNote([int? id, int? folderId]) async {
     _desktop();
     setState(() {
       _selected = _Section.notes;
@@ -158,9 +167,9 @@ class _ShellScreenState extends State<ShellScreen> {
       _showDetail = true;
     });
     try {
-      final opened = await _notes.open(id);
+      final opened = await _notes.open(id, folderId);
       if (!mounted || !opened || _page != null) return;
-      _editor.requestFocus();
+      if (id == null || _compact) _editor.requestFocus();
     } catch (e) {
       if (!mounted) return;
       setState(() => _showDetail = false);
@@ -213,7 +222,7 @@ class _ShellScreenState extends State<ShellScreen> {
       LogicalKeyboardKey.keyN,
       alt: true,
       includeRepeats: false,
-    ): _openNote,
+    ): _newNote,
     const SingleActivator(
       LogicalKeyboardKey.keyT,
       alt: true,
@@ -259,7 +268,7 @@ class _ShellScreenState extends State<ShellScreen> {
                           builder: (_) => NoteEditor(
                             notes: _notes,
                             focus: _editor,
-                            onNew: _openNote,
+                            onNew: _newNote,
                             onShowList: () => _select(_Section.notes),
                           ),
                         ),
