@@ -42,11 +42,7 @@ func (h *NoteHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	list, err := h.repo.List(platform.CurrentProfileID(r), beforeID, limit, folderID, query)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	platform.WriteJSON(w, http.StatusOK, list)
+	platform.Respond(w, http.StatusOK, list, err)
 }
 
 func (h *NoteHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -73,11 +69,7 @@ func (h *NoteHandler) create(w http.ResponseWriter, r *http.Request, imported bo
 		return
 	}
 	note, err := h.repo.Create(platform.CurrentProfileID(r), req.FolderID, req.Upload, imported)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	platform.WriteJSON(w, http.StatusCreated, note)
+	platform.Respond(w, http.StatusCreated, note, err)
 }
 
 func (h *NoteHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -124,11 +116,7 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	note, err := h.repo.Update(platform.CurrentProfileID(r), id, req.Title, req.Upload, req.IfUpdatedAt)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	platform.WriteJSON(w, http.StatusOK, note)
+	platform.Respond(w, http.StatusOK, note, err)
 }
 
 func (h *NoteHandler) Delete(w http.ResponseWriter, r *http.Request) {

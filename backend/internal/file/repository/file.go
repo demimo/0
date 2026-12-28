@@ -68,28 +68,3 @@ func (r *FileRepo) GetByID(id int64) (*models.File, error) {
 	}
 	return &file, nil
 }
-
-func (r *FileRepo) ListByIDs(ids []int64) (map[int64]*models.File, error) {
-	files := make(map[int64]*models.File, len(ids))
-	if len(ids) == 0 {
-		return files, nil
-	}
-	rows, err := r.db.Query(
-		`SELECT id, key, name, type, size, author_id, created_at
-		 FROM files WHERE id = ANY($1)`, ids,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var file models.File
-		err := rows.Scan(&file.ID, &file.Key, &file.Name, &file.Type, &file.Size, &file.AuthorID, &file.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		files[file.ID] = &file
-	}
-	return files, rows.Err()
-}

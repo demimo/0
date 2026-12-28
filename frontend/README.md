@@ -1,17 +1,14 @@
-# frontend
+# Flutter Web
 
-A new Flutter project.
+Скопируйте `.env.example` в `.env`. Укажите в `BACKEND_API_URL` адрес API, доступный из браузера. Настройки из этого файла попадут в клиентскую сборку.
 
-## Getting Started
+Запуск из каталога `frontend`
 
-This project is a starting point for a Flutter application.
+```sh
+flutter pub get
+flutter run -d chrome --web-port 3000
+```
 
-A few resources to get you started if this is your first Flutter project:
+Адрес фронтенда должен совпадать с `FRONTEND_ORIGIN` из [настроек API](../backend/README.md).
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Для проверки используйте `flutter analyze` и `flutter test`.

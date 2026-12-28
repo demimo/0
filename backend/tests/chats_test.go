@@ -42,3 +42,24 @@ func TestChats(t *testing.T) {
 func chat(item any) map[string]any {
 	return item.(map[string]any)
 }
+
+func TestChatListMembership(t *testing.T) {
+	_, member, author, worker, companyID := taskSetup(t)
+	id := createTask(t, author, worker, companyID)
+	path := fmt.Sprintf("/company-tasks/%d/messages", id)
+	check := func(want int, last string) {
+		t.Helper()
+		chats := member.do("GET", "/me/chats", nil)
+		expect(t, "список чатов", chats, http.StatusOK)
+		if len(chats.list) != want || (last != "" && chat(chats.list[0])["last_text"] != last) {
+			t.Fatalf("ожидали %d чатов и последнее сообщение %q, получили %v", want, last, chats.list)
+		}
+	}
+	expect(t, "сообщение автора", author.do("POST", path, map[string]string{"text": "начало"}), 201)
+	check(1, "")
+	expect(t, "участие в обсуждении", member.do("POST", path, map[string]string{"text": "ответ"}), 201)
+	expect(t, "продолжение обсуждения", author.do("POST", path, map[string]string{"text": "итог"}), 201)
+	check(2, "итог")
+	expect(t, "выход", member.do("POST", fmt.Sprintf("/companies/%d/leave", companyID), nil), 204)
+	check(0, "")
+}

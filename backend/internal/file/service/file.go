@@ -43,16 +43,8 @@ func (s *FileService) ReplaceObject(tx *sql.Tx, file *models.File, oldKey string
 	return s.Retire(tx, []string{oldKey})
 }
 
-func (s *FileService) GetByID(id int64) (*models.File, error) {
-	return s.fileRepo.GetByID(id)
-}
-
-func (s *FileService) ListByIDs(ids []int64) (map[int64]*models.File, error) {
-	return s.fileRepo.ListByIDs(ids)
-}
-
 func (s *FileService) DownloadURL(id int64) (string, error) {
-	file, err := s.GetByID(id)
+	file, err := s.fileRepo.GetByID(id)
 	if err != nil {
 		return "", err
 	}

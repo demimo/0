@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../widgets/screen_actions.dart';
 import '../widgets/workspace.dart';
 import 'company_screen.dart';
 
@@ -13,7 +14,8 @@ class CompaniesScreen extends StatefulWidget {
   State<CompaniesScreen> createState() => _CompaniesScreenState();
 }
 
-class _CompaniesScreenState extends State<CompaniesScreen> {
+class _CompaniesScreenState extends State<CompaniesScreen>
+    with ScreenActions<CompaniesScreen> {
   List<dynamic>? _companies;
   final _name = TextEditingController();
   final _code = TextEditingController();
@@ -32,36 +34,20 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
   }
 
   Future<void> _load() async {
-    await _run(() async {
+    await runAction(() async {
       final list = await widget.api.myCompanies();
       if (mounted) setState(() => _companies = list);
     });
   }
 
-  Future<void> _run(Future<void> Function() action, {String? done}) async {
-    try {
-      await action();
-      if (done != null) _toast(done);
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (e) {
-      _toast('нет связи с сервером');
-    }
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _create() => _run(() async {
+  Future<void> _create() => runAction(() async {
     await widget.api.createCompany(_name.text);
     if (!mounted) return;
     _name.clear();
     await _load();
   }, done: 'Компания создана');
 
-  Future<void> _join() => _run(() async {
+  Future<void> _join() => runAction(() async {
     await widget.api.joinByCompanyCode(_code.text.trim());
     if (!mounted) return;
     _code.clear();
@@ -80,7 +66,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
       body: ListView(
         padding: const EdgeInsets.all(10),
         children: [
-          _section('Мои компании', [
+          SectionCard('Мои компании', [
             if (_companies == null)
               const Center(child: CircularProgressIndicator()),
             if (_companies != null && _companies!.isEmpty)
@@ -96,49 +82,22 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _open(c['id']),
               ),
-          ]),
-          _section('Создать компанию', [
+          ], bottom: 10),
+          SectionCard('Создать компанию', [
             TextField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'Название'),
             ),
-            _button('Создать', _create),
-          ]),
-          _section('Вступить по коду компании', [
+            sectionButton('Создать', _create),
+          ], bottom: 10),
+          SectionCard('Вступить по коду компании', [
             TextField(
               controller: _code,
               decoration: const InputDecoration(labelText: 'Код компании'),
             ),
-            _button('Вступить', _join),
-          ]),
+            sectionButton('Вступить', _join),
+          ], bottom: 10),
         ],
-      ),
-    );
-  }
-
-  Widget _section(String title, List<Widget> children) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _button(String text, VoidCallback onPressed) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.tonal(onPressed: onPressed, child: Text(text)),
       ),
     );
   }

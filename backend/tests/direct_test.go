@@ -59,4 +59,15 @@ func TestDirectMessageFileAccess(t *testing.T) {
 	if status, _, _ := stranger.download(url); status != http.StatusNotFound {
 		t.Fatalf("чужая переписка: код %d, ожидали 404", status)
 	}
+
+	expect(t, "удаление отправителя", sender.do("DELETE", "/me", nil), http.StatusNoContent)
+	chats := recipient.do("GET", "/me/chats", nil)
+	expect(t, "список после удаления", chats, http.StatusOK)
+	if len(chats.list) != 1 || chat(chats.list[0])["title"] != "Удалённый пользователь" ||
+		chat(chats.list[0])["last_file_name"] != "личное.txt" {
+		t.Fatalf("потеряна переписка с удалённым профилем: %v", chats.list)
+	}
+	if status, _, data := recipient.download(url); status != 200 || string(data) != "личное" {
+		t.Fatalf("после удаления отправителя: %d %q", status, data)
+	}
 }

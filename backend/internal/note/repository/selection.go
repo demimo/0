@@ -138,13 +138,13 @@ func selectionRoots(tx *sql.Tx, profileID int64, tree []models.Folder, s models.
 
 func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots models.Selection, target *int64, created *models.Selection) error {
 	rows, err := tx.Query(
-		`INSERT INTO notes (profile_id, folder_id, title, content, file_id, editable, preview)
+		`INSERT INTO notes (profile_id, folder_id, title, file_id, editable, preview)
 		 SELECT profile_id, $3, CASE
 			WHEN folder_id IS DISTINCT FROM $3 THEN title
 			WHEN NOT editable THEN 'Копия ' || right(title, 114)
 			WHEN lower(right(title, 4)) = '.txt' THEN left(left(title, -4), 108) || ' (копия).txt'
 			ELSE left(title, 112) || ' (копия)'
-		 END, '', file_id, editable, preview
+		 END, file_id, editable, preview
 		 FROM notes WHERE profile_id = $1 AND id = ANY($2) ORDER BY id RETURNING id`, profileID, roots.NoteIDs, target)
 	if err != nil {
 		return err
@@ -203,8 +203,8 @@ func copySelection(tx *sql.Tx, profileID int64, tree []models.Folder, roots mode
 			created.FolderIDs = append(created.FolderIDs, newID)
 		}
 		_, err = tx.Exec(
-			`INSERT INTO notes (profile_id, folder_id, title, content, file_id, editable, preview)
-			 SELECT profile_id, $3, title, '', file_id, editable, preview FROM notes WHERE profile_id = $1 AND folder_id = $2 ORDER BY id`, profileID, id, newID)
+			`INSERT INTO notes (profile_id, folder_id, title, file_id, editable, preview)
+			 SELECT profile_id, $3, title, file_id, editable, preview FROM notes WHERE profile_id = $1 AND folder_id = $2 ORDER BY id`, profileID, id, newID)
 		if err != nil {
 			return err
 		}

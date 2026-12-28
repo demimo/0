@@ -116,8 +116,6 @@ class Api {
     return {...note, 'content': content ?? ''};
   }
 
-  Future<void> deleteNote(int id) => _send('DELETE', '/me/notes/$id');
-
   Future<List<dynamic>> noteFolders() async =>
       await _send('GET', '/me/note-folders');
   Future<Map<String, dynamic>> createNoteFolder(
@@ -256,8 +254,12 @@ class Api {
   Future<void> deleteCompany(int id) => _send('DELETE', '/companies/$id');
   Future<void> leaveCompany(int id) => _send('POST', '/companies/$id/leave');
 
-  Future<List<dynamic>> members(int companyId) async =>
-      await _send('GET', '/companies/$companyId/members');
+  Future<CompanyMembers> members(int companyId) async {
+    final list = await _send('GET', '/companies/$companyId/members') as List;
+    final people = await profiles(list.map((m) => m['profile_id'] as int));
+    return CompanyMembers(list, people);
+  }
+
   Future<void> addMemberByUserCode(int companyId, String secretCode) => _send(
     'POST',
     '/companies/$companyId/members',
@@ -358,12 +360,13 @@ class Api {
     return resp.bodyBytes;
   }
 
-  Future<List<dynamic>> personalTasks({int beforeId = 0}) async =>
-      await _send('GET', '/me/tasks?before_id=$beforeId');
+  Future<List<dynamic>> tasks(int? companyId, {int beforeId = 0}) async {
+    final owner = companyId == null ? '/me' : '/companies/$companyId';
+    return await _send('GET', '$owner/tasks?before_id=$beforeId');
+  }
+
   Future<void> createPersonalTask(String title, String description) =>
       _send('POST', '/me/tasks', {'title': title, 'description': description});
-  Future<List<dynamic>> companyTasks(int companyId, {int beforeId = 0}) async =>
-      await _send('GET', '/companies/$companyId/tasks?before_id=$beforeId');
   Future<void> createTask(
     int companyId,
     String title,
@@ -390,4 +393,26 @@ class Api {
     '/company-tasks/$id/responsible',
     {'responsible_id': responsibleId},
   );
+}
+
+class CompanyMembers {
+  const CompanyMembers([this.list = const [], this.profiles = const {}]);
+  final List<dynamic> list;
+  final Map<int, Map<String, dynamic>> profiles;
+
+  String name(int id) => profiles[id]?['display_name'] ?? '—';
+
+  Map<int, String> get names => {
+    for (final m in list) m['profile_id'] as int: name(m['profile_id']),
+  };
+
+  String role(int? id) {
+    for (final m in list) {
+      if (m['profile_id'] == id) return m['role'];
+    }
+    return 'member';
+  }
+
+  String taskPeople(Map<String, dynamic> task) =>
+      'Поставил: ${name(task['author_id'])} · Ответственный: ${name(task['responsible_id'])}';
 }

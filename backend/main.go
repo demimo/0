@@ -16,6 +16,7 @@ import (
 
 	chathandler "backend/internal/chat/handler"
 	chatmigrations "backend/internal/chat/migrations"
+	chatmodels "backend/internal/chat/models"
 	chatrepository "backend/internal/chat/repository"
 	chatservice "backend/internal/chat/service"
 	companyhandler "backend/internal/company/handler"
@@ -129,23 +130,9 @@ func main() {
 	taskHandler := taskhandler.NewTaskHandler(taskService)
 
 	noteRepo := noterepository.NewNoteRepo(noteDB, fileStorage, fileService)
-	if err := noteRepo.MigrateObjects(); err != nil {
-		log.Fatalf("перенос заметок в S3: %v", err)
-	}
 	noteHandler := notehandler.NewNoteHandler(noteRepo)
 
-	companyTaskMessageRepo := chatrepository.NewCompanyTaskMessageRepo(chatDB)
-	companyMessageRepo := chatrepository.NewCompanyMessageRepo(chatDB)
-	directMessageRepo := chatrepository.NewDirectMessageRepo(chatDB)
-	chatService := chatservice.NewChatService(
-		companyTaskMessageRepo,
-		companyMessageRepo,
-		directMessageRepo,
-		taskService,
-		companyService,
-		userService,
-		fileService,
-	)
+	chatService := chatservice.NewChatService(chatrepository.NewChatRepo(chatDB), taskService, companyService, userService, fileService)
 	chatHandler := chathandler.NewChatHandler(chatService)
 
 	userService.OnProfileDelete(companyService, taskService, chatService, noteRepo)
@@ -186,29 +173,29 @@ func main() {
 	mux.HandleFunc("POST /companies", requireAuth(companyHandler.Create))
 	mux.HandleFunc("GET /companies", requireAuth(companyHandler.ListMyCompanies))
 	mux.HandleFunc("POST /companies/join", requireAuth(companyHandler.JoinByCompanyCode))
-	mux.HandleFunc("GET /companies/{id}", requireAuth(companyHandler.Get))
-	mux.HandleFunc("PUT /companies/{id}", requireAuth(companyHandler.Rename))
-	mux.HandleFunc("DELETE /companies/{id}", requireAuth(companyHandler.Delete))
-	mux.HandleFunc("POST /companies/{id}/join-code", requireAuth(companyHandler.RegenerateJoinCode))
-	mux.HandleFunc("POST /companies/{id}/leave", requireAuth(companyHandler.Leave))
-	mux.HandleFunc("GET /companies/{id}/members", requireAuth(companyHandler.ListMembers))
-	mux.HandleFunc("POST /companies/{id}/members", requireAuth(companyHandler.AddMemberByUserCode))
-	mux.HandleFunc("PUT /companies/{id}/members/{profileId}", requireAuth(companyHandler.ChangeRole))
-	mux.HandleFunc("DELETE /companies/{id}/members/{profileId}", requireAuth(companyHandler.RemoveMember))
-	mux.HandleFunc("POST /companies/{id}/members/{profileId}/transfer-ownership", requireAuth(companyHandler.TransferOwnership))
+	mux.HandleFunc("GET /companies/{id}", requireAuth(platform.GetByID(companyService.Get)))
+	mux.HandleFunc("PUT /companies/{id}", requireAuth(platform.WithID(companyHandler.Rename)))
+	mux.HandleFunc("DELETE /companies/{id}", requireAuth(platform.ActionByID(companyService.Delete)))
+	mux.HandleFunc("POST /companies/{id}/join-code", requireAuth(platform.GetByID(companyService.RegenerateJoinCode)))
+	mux.HandleFunc("POST /companies/{id}/leave", requireAuth(platform.ActionByID(companyService.Leave)))
+	mux.HandleFunc("GET /companies/{id}/members", requireAuth(platform.GetByID(companyService.ListMembers)))
+	mux.HandleFunc("POST /companies/{id}/members", requireAuth(platform.WithID(companyHandler.AddMemberByUserCode)))
+	mux.HandleFunc("PUT /companies/{id}/members/{profileId}", requireAuth(platform.WithID(companyHandler.ChangeRole)))
+	mux.HandleFunc("DELETE /companies/{id}/members/{profileId}", requireAuth(platform.WithID(companyHandler.RemoveMember)))
+	mux.HandleFunc("POST /companies/{id}/members/{profileId}/transfer-ownership", requireAuth(platform.WithID(companyHandler.TransferOwnership)))
 
-	mux.HandleFunc("POST /companies/{id}/tasks", requireAuth(taskHandler.CreateCompanyTask))
-	mux.HandleFunc("GET /companies/{id}/tasks", requireAuth(taskHandler.ListCompanyTasks))
-	mux.HandleFunc("GET /company-tasks/{id}", requireAuth(taskHandler.GetCompanyTask))
-	mux.HandleFunc("PUT /company-tasks/{id}", requireAuth(taskHandler.UpdateCompanyTask))
-	mux.HandleFunc("PUT /company-tasks/{id}/responsible", requireAuth(taskHandler.ChangeResponsible))
-	mux.HandleFunc("DELETE /company-tasks/{id}", requireAuth(taskHandler.DeleteCompanyTask))
+	mux.HandleFunc("POST /companies/{id}/tasks", requireAuth(platform.WithID(taskHandler.CreateCompanyTask)))
+	mux.HandleFunc("GET /companies/{id}/tasks", requireAuth(platform.WithID(taskHandler.ListCompanyTasks)))
+	mux.HandleFunc("GET /company-tasks/{id}", requireAuth(platform.GetByID(taskService.GetCompanyTask)))
+	mux.HandleFunc("PUT /company-tasks/{id}", requireAuth(taskhandler.Update(taskService.UpdateCompanyTask)))
+	mux.HandleFunc("PUT /company-tasks/{id}/responsible", requireAuth(platform.WithID(taskHandler.ChangeResponsible)))
+	mux.HandleFunc("DELETE /company-tasks/{id}", requireAuth(platform.ActionByID(taskService.DeleteCompanyTask)))
 
 	mux.HandleFunc("POST /me/tasks", requireAuth(taskHandler.CreatePersonalTask))
 	mux.HandleFunc("GET /me/tasks", requireAuth(taskHandler.ListPersonalTasks))
-	mux.HandleFunc("GET /personal-tasks/{id}", requireAuth(taskHandler.GetPersonalTask))
-	mux.HandleFunc("PUT /personal-tasks/{id}", requireAuth(taskHandler.UpdatePersonalTask))
-	mux.HandleFunc("DELETE /personal-tasks/{id}", requireAuth(taskHandler.DeletePersonalTask))
+	mux.HandleFunc("GET /personal-tasks/{id}", requireAuth(platform.GetByID(taskService.GetPersonalTask)))
+	mux.HandleFunc("PUT /personal-tasks/{id}", requireAuth(taskhandler.Update(taskService.UpdatePersonalTask)))
+	mux.HandleFunc("DELETE /personal-tasks/{id}", requireAuth(platform.ActionByID(taskService.DeletePersonalTask)))
 
 	mux.HandleFunc("GET /me/notes", requireAuth(noteHandler.List))
 	mux.HandleFunc("POST /me/notes", requireAuth(noteHandler.Create))
@@ -228,17 +215,9 @@ func main() {
 	mux.HandleFunc("POST /me/notes/delete", requireAuth(noteHandler.Apply(noterepository.Delete)))
 
 	mux.HandleFunc("GET /me/chats", requireAuth(chatHandler.ListChats))
-	mux.HandleFunc("GET /company-tasks/{id}/messages", requireAuth(chatHandler.ListCompanyTaskMessages))
-	mux.HandleFunc("POST /company-tasks/{id}/messages", requireAuth(chatHandler.SendCompanyTaskMessage))
-	mux.HandleFunc("GET /companies/{id}/messages", requireAuth(chatHandler.ListCompanyMessages))
-	mux.HandleFunc("POST /companies/{id}/messages", requireAuth(chatHandler.SendCompanyMessage))
-
-	mux.HandleFunc("GET /company-tasks/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetCompanyTaskMessageFile))
-	mux.HandleFunc("GET /companies/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetCompanyMessageFile))
-
-	mux.HandleFunc("GET /profiles/{id}/messages", requireAuth(chatHandler.ListDirectMessages))
-	mux.HandleFunc("POST /profiles/{id}/messages", requireAuth(chatHandler.SendDirectMessage))
-	mux.HandleFunc("GET /profiles/{id}/messages/{messageId}/file", requireAuth(chatHandler.GetDirectMessageFile))
+	chatHandler.RegisterMessages(mux, requireAuth, "/company-tasks", chatmodels.CompanyTask)
+	chatHandler.RegisterMessages(mux, requireAuth, "/companies", chatmodels.Company)
+	chatHandler.RegisterMessages(mux, requireAuth, "/profiles", chatmodels.Direct)
 
 	handler := platform.LogRequests(platform.CORS(frontend, platform.LimitBody(mux)))
 	server := &http.Server{Addr: addr, Handler: handler}

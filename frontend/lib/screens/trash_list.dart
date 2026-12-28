@@ -4,6 +4,7 @@ import '../api.dart';
 import '../dates.dart';
 import '../note_tree.dart';
 import '../notes.dart';
+import '../widgets/screen_actions.dart';
 import 'file_view.dart';
 
 class TrashList extends StatefulWidget {
@@ -24,31 +25,14 @@ class _TrashListState extends State<TrashList> {
         : _selected.toSet();
     if (refs.isEmpty) return;
     if (op == NoteOperation.purge) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(
-            _selected.isEmpty ? 'Очистить корзину?' : 'Удалить навсегда?',
-          ),
-          content: Text(
-            'Элементов: ${refs.length}. Восстановить их и содержимое выбранных папок будет невозможно.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Удалить навсегда'),
-            ),
-          ],
-        ),
+      final ok = await confirmAction(
+        context,
+        _selected.isEmpty ? 'Очистить корзину?' : 'Удалить навсегда?',
+        'Элементов: ${refs.length}. Восстановить их и содержимое выбранных папок будет невозможно.',
+        confirm: 'Удалить навсегда',
+        destructive: true,
       );
-      if (!mounted || ok != true) return;
+      if (!mounted || !ok) return;
     }
     try {
       await notes.apply(op, refs);

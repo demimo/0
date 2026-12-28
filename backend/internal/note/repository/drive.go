@@ -20,10 +20,9 @@ type ObjectStorage interface {
 
 type driveTx struct {
 	*sql.Tx
-	repo      *NoteRepo
-	profile   int64
-	dirs      map[int64]models.Folder
-	migrating bool
+	repo    *NoteRepo
+	profile int64
+	dirs    map[int64]models.Folder
 }
 
 func (r *NoteRepo) change(profileID int64, apply func(*driveTx) error) error {
@@ -113,15 +112,8 @@ func (tx *driveTx) loadFolders(parent *int64) error {
 
 func (tx *driveTx) write(n *object, upload *filemodels.Upload, clone bool) error {
 	var delta int64
-	var legacy string
 	if upload == nil && n.FileID == nil {
-		// Создание пустой заметки или разовый перенос текста из PostgreSQL.
-		if tx.migrating {
-			if err := tx.QueryRow("SELECT content FROM notes WHERE id=$1", n.ID).Scan(&legacy); err != nil {
-				return err
-			}
-		}
-		upload = &filemodels.Upload{Type: models.TextType, Size: int64(len(legacy))}
+		upload = &filemodels.Upload{Type: models.TextType}
 	}
 	if upload != nil {
 		delta = upload.Size
@@ -130,10 +122,8 @@ func (tx *driveTx) write(n *object, upload *filemodels.Upload, clone bool) error
 		}
 		n.FileType, n.FileSize = &upload.Type, &upload.Size
 	}
-	if !tx.migrating {
-		if err := tx.repo.files.CheckSpace(tx.Tx, tx.profile, delta); err != nil {
-			return err
-		}
+	if err := tx.repo.files.CheckSpace(tx.Tx, tx.profile, delta); err != nil {
+		return err
 	}
 	token, err := random.Token(8)
 	if err != nil {
@@ -148,7 +138,7 @@ func (tx *driveTx) write(n *object, upload *filemodels.Upload, clone bool) error
 	case upload == nil:
 		err = tx.repo.storage.Copy(n.key, key)
 	case upload.ID == "":
-		err = tx.repo.storage.PutAt(key, strings.NewReader(legacy), upload.Size, upload.Type)
+		err = tx.repo.storage.PutAt(key, strings.NewReader(""), upload.Size, upload.Type)
 	default:
 		err = tx.repo.files.StoreUpload(upload, key)
 	}
@@ -172,7 +162,7 @@ func (tx *driveTx) write(n *object, upload *filemodels.Upload, clone bool) error
 		return err
 	}
 	n.FileID = &file.ID
-	_, err = tx.Exec("UPDATE notes SET file_id=$2, content='' WHERE id=$1", n.ID, file.ID)
+	_, err = tx.Exec("UPDATE notes SET file_id=$2 WHERE id=$1", n.ID, file.ID)
 	return err
 }
 
@@ -184,8 +174,8 @@ func (tx *driveTx) sync(roots models.Selection, clone bool) error {
 	}
 	rows, err := tx.Query(subtree+`
         SELECT id, deleted_at IS NOT NULL FROM folders
-        WHERE profile_id=$1 AND (id IN (SELECT id FROM tree) OR ($3 AND marker IS NULL))`,
-		tx.profile, roots.FolderIDs, tx.migrating)
+        WHERE profile_id=$1 AND id IN (SELECT id FROM tree)`,
+		tx.profile, roots.FolderIDs)
 	if err != nil {
 		return err
 	}
@@ -219,9 +209,8 @@ func (tx *driveTx) sync(roots models.Selection, clone bool) error {
 		}
 	}
 
-	rows, err = tx.Query(subtree+" "+objects+` AND (n.id=ANY($3) OR n.folder_id IN (SELECT id FROM tree)
-        OR ($4 AND (n.file_id IS NULL OR f.key NOT LIKE 'drive/%')))`,
-		tx.profile, roots.FolderIDs, roots.NoteIDs, tx.migrating)
+	rows, err = tx.Query(subtree+" "+objects+` AND (n.id=ANY($3) OR n.folder_id IN (SELECT id FROM tree))`,
+		tx.profile, roots.FolderIDs, roots.NoteIDs)
 	if err != nil {
 		return err
 	}
@@ -249,48 +238,9 @@ func (tx *driveTx) sync(roots models.Selection, clone bool) error {
 			return err
 		}
 	}
-	seen := make(map[int64]bool)
 	for i := range items {
-		n := &items[i]
-		duplicate := clone
-		if tx.migrating && n.FileID != nil {
-			duplicate = seen[*n.FileID]
-			seen[*n.FileID] = true
-		}
-		if err := tx.write(n, nil, duplicate); err != nil {
+		if err := tx.write(&items[i], nil, clone); err != nil {
 			return err
-		}
-	}
-	return nil
-}
-
-// Перенос возобновляется с первого незавершённого профиля после перезапуска.
-// Старые данные переносим и при превышении квоты, не блокируя их чтение.
-func (r *NoteRepo) MigrateObjects() error {
-	rows, err := r.db.Query(`SELECT profile_id FROM folders WHERE marker IS NULL
-        UNION SELECT n.profile_id FROM notes n LEFT JOIN files.files f ON f.id=n.file_id
-        WHERE n.file_id IS NULL OR f.key NOT LIKE 'drive/%'`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var profiles []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		profiles = append(profiles, id)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, id := range profiles {
-		if err := r.change(id, func(tx *driveTx) error {
-			tx.migrating = true
-			return tx.sync(models.Selection{}, false)
-		}); err != nil {
-			return fmt.Errorf("профиль %d: %w", id, err)
 		}
 	}
 	return nil

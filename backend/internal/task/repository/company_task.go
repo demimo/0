@@ -15,7 +15,7 @@ func NewCompanyTaskRepo(db *sql.DB) *CompanyTaskRepo {
 	return &CompanyTaskRepo{db: db}
 }
 
-func (r *CompanyTaskRepo) Create(t *models.CompanyTask) error {
+func (r *CompanyTaskRepo) Create(t *models.Task) error {
 
 	return r.db.QueryRow(
 		`INSERT INTO company_tasks (company_id, author_id, responsible_id, title, description)
@@ -25,9 +25,9 @@ func (r *CompanyTaskRepo) Create(t *models.CompanyTask) error {
 	).Scan(&t.ID, &t.Status, &t.CreatedAt)
 }
 
-func (r *CompanyTaskRepo) GetByID(id int64) (*models.CompanyTask, error) {
+func (r *CompanyTaskRepo) GetByID(id int64) (*models.Task, error) {
 
-	var t models.CompanyTask
+	var t models.Task
 	err := r.db.QueryRow(
 		`SELECT id, company_id, author_id, responsible_id, title, description, status, created_at
 		 FROM company_tasks WHERE id = $1`, id,
@@ -39,7 +39,7 @@ func (r *CompanyTaskRepo) GetByID(id int64) (*models.CompanyTask, error) {
 	return &t, nil
 }
 
-func (r *CompanyTaskRepo) ListByCompany(companyID, beforeID int64, limit int) ([]*models.CompanyTask, error) {
+func (r *CompanyTaskRepo) ListByCompany(companyID, beforeID int64, limit int) ([]*models.Task, error) {
 	rows, err := r.db.Query(
 		`SELECT id, company_id, author_id, responsible_id, title, description, status, created_at
 		 FROM company_tasks
@@ -51,9 +51,9 @@ func (r *CompanyTaskRepo) ListByCompany(companyID, beforeID int64, limit int) ([
 	}
 	defer rows.Close()
 
-	list := []*models.CompanyTask{}
+	list := []*models.Task{}
 	for rows.Next() {
-		var t models.CompanyTask
+		var t models.Task
 		err := rows.Scan(&t.ID, &t.CompanyID, &t.AuthorID, &t.ResponsibleID, &t.Title, &t.Description, &t.Status, &t.CreatedAt)
 		if err != nil {
 			return nil, err
@@ -64,52 +64,7 @@ func (r *CompanyTaskRepo) ListByCompany(companyID, beforeID int64, limit int) ([
 	return list, rows.Err()
 }
 
-func (r *CompanyTaskRepo) ListByIDs(ids []int64) ([]*models.CompanyTask, error) {
-	rows, err := r.db.Query(
-		`SELECT id, company_id, author_id, responsible_id, title, description, status, created_at
-		 FROM company_tasks WHERE id = ANY($1)`, ids,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	list := []*models.CompanyTask{}
-	for rows.Next() {
-		var t models.CompanyTask
-		err := rows.Scan(&t.ID, &t.CompanyID, &t.AuthorID, &t.ResponsibleID, &t.Title, &t.Description, &t.Status, &t.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, &t)
-	}
-
-	return list, rows.Err()
-}
-
-func (r *CompanyTaskRepo) ListIDsByPerson(profileID int64) ([]int64, error) {
-	rows, err := r.db.Query(
-		`SELECT id FROM company_tasks WHERE author_id = $1 OR responsible_id = $1`, profileID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	ids := []int64{}
-	for rows.Next() {
-		var id int64
-		err := rows.Scan(&id)
-		if err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-
-	return ids, rows.Err()
-}
-
-func (r *CompanyTaskRepo) Update(t *models.CompanyTask) error {
+func (r *CompanyTaskRepo) Update(t *models.Task) error {
 
 	_, err := r.db.Exec(
 		`UPDATE company_tasks SET responsible_id = $1, title = $2, description = $3, status = $4 WHERE id = $5`,

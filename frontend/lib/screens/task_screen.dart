@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../widgets/screen_actions.dart';
 import '../widgets/app_dropdown.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
@@ -11,22 +12,23 @@ class TaskScreen extends StatefulWidget {
   final Api api;
   final bool personal;
   final int taskId;
-  final List<dynamic> members;
-  final Map<int, Map<String, dynamic>> profiles;
+  final CompanyMembers members;
+  final Map<String, dynamic>? initialTask;
   const TaskScreen({
     super.key,
     required this.api,
     required this.personal,
     required this.taskId,
     required this.members,
-    required this.profiles,
+    this.initialTask,
   });
 
   @override
   State<TaskScreen> createState() => _TaskScreenState();
 }
 
-class _TaskScreenState extends State<TaskScreen> {
+class _TaskScreenState extends State<TaskScreen>
+    with ScreenActions<TaskScreen> {
   Map<String, dynamic>? _task;
   String? _companyName;
   int? _myProfileId;
@@ -37,51 +39,46 @@ class _TaskScreenState extends State<TaskScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(widget.initialTask);
   }
 
-  String get _myRole {
-    for (final m in widget.members) {
-      if (m['profile_id'] == _myProfileId) return m['role'];
-    }
-    return 'member';
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    super.dispose();
   }
 
   bool get _personal => widget.personal;
-
-  bool get _canEdit {
-    if (_task == null) return false;
-    if (_task!['author_id'] == _myProfileId) return true;
-    if (_task!['responsible_id'] == _myProfileId) return true;
-    if (_myRole == 'owner') return true;
-    if (_myRole == 'admin') return true;
-    return false;
-  }
-
-  String _name(int profileId) =>
-      widget.profiles[profileId]?['display_name'] as String? ?? '—';
+  bool get _admin =>
+      const {'owner', 'admin'}.contains(widget.members.role(_myProfileId));
+  bool get _canEdit =>
+      _task!['author_id'] == _myProfileId ||
+      _task!['responsible_id'] == _myProfileId ||
+      _admin;
 
   Widget _person(int profileId, String role) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Avatar(api: widget.api, profile: widget.profiles[profileId]),
-      title: Text(_name(profileId)),
+      leading: Avatar(
+        api: widget.api,
+        profile: widget.members.profiles[profileId],
+      ),
+      title: Text(widget.members.name(profileId)),
       subtitle: Text(role),
     );
   }
 
-  bool get _canDelete {
-    if (_personal) return true;
-    return _myRole == 'owner' || _myRole == 'admin';
-  }
+  bool get _canDelete => _personal || _admin;
 
-  Future<void> _load() async {
-    await _run(() async {
+  Future<void> _load([Map<String, dynamic>? initial]) async {
+    await runAction(() async {
       final me = await widget.api.myProfile();
-      final task = await widget.api.task(_personal, widget.taskId);
+      final task = initial ?? await widget.api.task(_personal, widget.taskId);
       final company = _personal
           ? null
           : await widget.api.company(task['company_id']);
+      if (!mounted) return;
       setState(() {
         _myProfileId = me['id'];
         _task = task;
@@ -102,23 +99,7 @@ class _TaskScreenState extends State<TaskScreen> {
     );
   }
 
-  Future<void> _run(Future<void> Function() action, {String? done}) async {
-    try {
-      await action();
-      if (done != null) _toast(done);
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (e) {
-      _toast('нет связи с сервером');
-    }
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _save() => _run(() async {
+  Future<void> _save() => runAction(() async {
     await widget.api.updateTask(_personal, widget.taskId, {
       'title': _title.text.trim(),
       'description': _description.text,
@@ -126,39 +107,26 @@ class _TaskScreenState extends State<TaskScreen> {
     await _load();
   }, done: 'Задача сохранена');
 
-  Future<void> _setStatus(String status) => _run(() async {
+  Future<void> _setStatus(String status) => runAction(() async {
     await widget.api.updateTask(_personal, widget.taskId, {'status': status});
     await _load();
   });
 
-  Future<void> _setResponsible(int profileId) => _run(() async {
+  Future<void> _setResponsible(int profileId) => runAction(() async {
     await widget.api.changeResponsible(widget.taskId, profileId);
     await _load();
   }, done: 'Ответственный изменён');
 
   Future<void> _delete() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Удалить задачу?'),
-        content: const Text(
-          'Задача будет удалена без возможности восстановления.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
+    final ok = await confirmAction(
+      context,
+      'Удалить задачу?',
+      'Задача будет удалена без возможности восстановления.',
+      confirm: 'Удалить',
     );
-    if (ok != true) return;
+    if (!mounted || !ok) return;
 
-    await _run(() async {
+    await runAction(() async {
       await widget.api.deleteTask(_personal, widget.taskId);
       if (mounted) Navigator.pop(context);
     });
@@ -199,7 +167,7 @@ class _TaskScreenState extends State<TaskScreen> {
             ChatView(
               path: widget.api.companyTaskMessagesPath(widget.taskId),
               api: widget.api,
-              profiles: widget.profiles,
+              profiles: widget.members.profiles,
               myProfileId: _myProfileId!,
             ),
           ],
@@ -218,7 +186,7 @@ class _TaskScreenState extends State<TaskScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _section('Статус', [
+                SectionCard('Статус', [
                   if (_canEdit)
                     SegmentedButton<String>(
                       showSelectedIcon: false,
@@ -241,7 +209,7 @@ class _TaskScreenState extends State<TaskScreen> {
                 ]),
 
                 if (!_personal)
-                  _section('Люди', [
+                  SectionCard('Люди', [
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const CircleAvatar(child: Icon(Icons.business)),
@@ -257,13 +225,10 @@ class _TaskScreenState extends State<TaskScreen> {
                         key: ValueKey(_task!['responsible_id']),
                         label: 'Ответственный',
                         value: _task!['responsible_id'],
-                        options: {
-                          for (final m in widget.members)
-                            m['profile_id'] as int: _name(m['profile_id']),
-                        },
+                        options: widget.members.names,
                         leading: (id) => Avatar(
                           api: widget.api,
-                          profile: widget.profiles[id],
+                          profile: widget.members.profiles[id],
                           radius: 12,
                         ),
                         onChanged: (id) {
@@ -275,7 +240,7 @@ class _TaskScreenState extends State<TaskScreen> {
                     else
                       _person(_task!['responsible_id'], 'Ответственный'),
                   ]),
-                _section('Задача', [
+                SectionCard('Задача', [
                   TextField(
                     controller: _title,
                     readOnly: !_canEdit,
@@ -314,23 +279,6 @@ class _TaskScreenState extends State<TaskScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _section(String title, List<Widget> children) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      ),
     );
   }
 }

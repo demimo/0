@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import 'screen_actions.dart';
 import '../browser_files.dart'
     if (dart.library.js_interop) '../browser_files_web.dart';
 import '../dates.dart';
@@ -32,7 +33,7 @@ class ChatView extends StatefulWidget {
   State<ChatView> createState() => _ChatViewState();
 }
 
-class _ChatViewState extends State<ChatView> {
+class _ChatViewState extends State<ChatView> with ScreenActions<ChatView> {
   final List<dynamic> _messages = [];
 
   late final Map<int, Map<String, dynamic>> _profiles = Map.of(widget.profiles);
@@ -197,9 +198,9 @@ class _ChatViewState extends State<ChatView> {
 
       if (_scroll.hasClients) _scroll.jumpTo(0);
     } on ApiException catch (e) {
-      _toast(e.message);
+      toast(e.message);
     } catch (_) {
-      _toast('нет связи с сервером');
+      toast('нет связи с сервером');
     } finally {
       if (mounted) {
         setState(() => _sending = false);
@@ -248,11 +249,6 @@ class _ChatViewState extends State<ChatView> {
       _fileName = null;
       _fileBytes = null;
     });
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   void _scrollToBottom() {

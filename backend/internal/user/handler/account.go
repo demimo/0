@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -9,26 +8,17 @@ import (
 )
 
 func (h *UserHandler) GetAccount(w http.ResponseWriter, r *http.Request) {
-
 	accountID := platform.CurrentAccountID(r)
 
 	account, err := h.userService.GetAccount(accountID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, account)
+	platform.Respond(w, 200, account, err)
 }
 
 func (h *UserHandler) ChangeLogin(w http.ResponseWriter, r *http.Request) {
-
 	var req struct {
 		Login string `json:"login"`
 	}
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		platform.BadRequest(w, "неверный JSON")
+	if !platform.ReadJSON(w, r, &req) {
 		return
 	}
 
@@ -41,23 +31,15 @@ func (h *UserHandler) ChangeLogin(w http.ResponseWriter, r *http.Request) {
 	accountID := platform.CurrentAccountID(r)
 
 	account, err := h.userService.ChangeLogin(accountID, req.Login)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, account)
+	platform.Respond(w, 200, account, err)
 }
 
 func (h *UserHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
-
 	var req struct {
 		OldPassword string `json:"old_password"`
 		NewPassword string `json:"new_password"`
 	}
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		platform.BadRequest(w, "неверный JSON")
+	if !platform.ReadJSON(w, r, &req) {
 		return
 	}
 
@@ -70,30 +52,17 @@ func (h *UserHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	accountID := platform.CurrentAccountID(r)
 	sessionID := platform.CurrentSessionID(r)
 
-	err = h.userService.ChangePassword(accountID, sessionID, req.OldPassword, req.NewPassword)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	w.WriteHeader(204)
+	platform.Respond(w, http.StatusNoContent, nil, h.userService.ChangePassword(accountID, sessionID, req.OldPassword, req.NewPassword))
 }
 
 func (h *UserHandler) RegenerateSecretCode(w http.ResponseWriter, r *http.Request) {
-
 	accountID := platform.CurrentAccountID(r)
 
 	code, err := h.userService.RegenerateSecretCode(accountID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, map[string]string{"secret_code": code})
+	platform.Respond(w, 200, map[string]string{"secret_code": code}, err)
 }
 
 func (h *UserHandler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
-
 	accountID := platform.CurrentAccountID(r)
 
 	err := h.userService.DeleteAccount(accountID)

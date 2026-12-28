@@ -15,7 +15,7 @@ func NewPersonalTaskRepo(db *sql.DB) *PersonalTaskRepo {
 	return &PersonalTaskRepo{db: db}
 }
 
-func (r *PersonalTaskRepo) Create(t *models.PersonalTask) error {
+func (r *PersonalTaskRepo) Create(t *models.Task) error {
 
 	return r.db.QueryRow(
 		`INSERT INTO personal_tasks (author_id, title, description)
@@ -25,9 +25,9 @@ func (r *PersonalTaskRepo) Create(t *models.PersonalTask) error {
 	).Scan(&t.ID, &t.Status, &t.CreatedAt)
 }
 
-func (r *PersonalTaskRepo) GetByID(id int64) (*models.PersonalTask, error) {
+func (r *PersonalTaskRepo) GetByID(id int64) (*models.Task, error) {
 
-	var t models.PersonalTask
+	var t models.Task
 	err := r.db.QueryRow(
 		`SELECT id, author_id, title, description, status, created_at
 		 FROM personal_tasks WHERE id = $1`, id,
@@ -39,7 +39,7 @@ func (r *PersonalTaskRepo) GetByID(id int64) (*models.PersonalTask, error) {
 	return &t, nil
 }
 
-func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]*models.PersonalTask, error) {
+func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]*models.Task, error) {
 	rows, err := r.db.Query(
 		`SELECT id, author_id, title, description, status, created_at
 		 FROM personal_tasks
@@ -51,9 +51,9 @@ func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]
 	}
 	defer rows.Close()
 
-	list := []*models.PersonalTask{}
+	list := []*models.Task{}
 	for rows.Next() {
-		var t models.PersonalTask
+		var t models.Task
 		err := rows.Scan(&t.ID, &t.AuthorID, &t.Title, &t.Description, &t.Status, &t.CreatedAt)
 		if err != nil {
 			return nil, err
@@ -64,7 +64,7 @@ func (r *PersonalTaskRepo) ListByAuthor(authorID, beforeID int64, limit int) ([]
 	return list, rows.Err()
 }
 
-func (r *PersonalTaskRepo) Update(t *models.PersonalTask) error {
+func (r *PersonalTaskRepo) Update(t *models.Task) error {
 
 	_, err := r.db.Exec(
 		`UPDATE personal_tasks SET title = $1, description = $2, status = $3 WHERE id = $4`,

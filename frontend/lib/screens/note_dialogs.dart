@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../note_tree.dart';
+import '../widgets/screen_actions.dart';
 
 Future<String?> noteNameDialog(
   BuildContext context,
@@ -60,37 +61,21 @@ Future<bool> confirmNoteDelete(
   String? name,
   bool folders = false,
   int count = 1,
-}) async {
+}) {
   final title = count > 1
       ? 'Переместить в корзину ($count)?'
       : 'Переместить в корзину?';
-  return await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: Text(
-            [
-              if (name != null) '«$name»',
-              if (folders) 'Вложенные папки и файлы тоже попадут в корзину.',
-              'Данные можно будет восстановить из корзины.',
-            ].join('\n'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Удалить'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+  return confirmAction(
+    context,
+    title,
+    [
+      if (name != null) '«$name»',
+      if (folders) 'Вложенные папки и файлы тоже попадут в корзину.',
+      'Данные можно будет восстановить из корзины.',
+    ].join('\n'),
+    confirm: 'Удалить',
+    destructive: true,
+  );
 }
 
 // В результате диалога 0 — корень, null — отмена.

@@ -84,8 +84,8 @@ func (r *NoteRepo) Create(profileID int64, folderID *int64, input models.Upload,
 			WHERE profile_id = $1 RETURNING 'Untitled-' || last_number`, profileID).Scan(&n.Title); err != nil {
 			return err
 		}
-		err = tx.QueryRow(`INSERT INTO notes (profile_id, folder_id, title, editable, content, preview)
-			VALUES ($1, $2, $3, $4, '', COALESCE($5,'')) RETURNING id, updated_at`,
+		err = tx.QueryRow(`INSERT INTO notes (profile_id, folder_id, title, editable, preview)
+			VALUES ($1, $2, $3, $4, COALESCE($5,'')) RETURNING id, updated_at`,
 			profileID, folderID, n.Title, n.Editable, input.Preview).Scan(&n.ID, &n.UpdatedAt)
 		if err != nil {
 			return err
@@ -96,7 +96,7 @@ func (r *NoteRepo) Create(profileID int64, folderID *int64, input models.Upload,
 }
 
 const summaries = `SELECT n.id, n.folder_id, n.title, n.preview, n.updated_at, f.type, f.size, n.editable
-	FROM notes n LEFT JOIN files.files f ON f.id = n.file_id
+	FROM notes n JOIN files.files f ON f.id = n.file_id
 	WHERE n.profile_id = $1 AND n.deleted_at IS NULL`
 
 func (r *NoteRepo) List(profileID, beforeID int64, limit int, folderID *int64, search string) ([]models.Summary, error) {
@@ -138,8 +138,8 @@ func readSummaries(db querier, query string, args ...any) ([]models.Summary, err
 }
 
 const objects = `SELECT n.id, n.folder_id, n.title, n.updated_at, n.file_id, n.editable,
-    n.deleted_at IS NOT NULL, f.type, f.size, COALESCE(f.key, '')
-    FROM notes n LEFT JOIN files.files f ON f.id = n.file_id
+    n.deleted_at IS NOT NULL, f.type, f.size, f.key
+    FROM notes n JOIN files.files f ON f.id = n.file_id
     WHERE n.profile_id = $1`
 
 type object struct {
@@ -158,9 +158,6 @@ func (r *NoteRepo) lookup(db platform.RowQuerier, profileID, id int64) (*object,
 	var n object
 	if err := n.scan(db.QueryRow(objects+" AND n.id=$2 AND n.deleted_at IS NULL", profileID, id)); err != nil {
 		return nil, err
-	}
-	if n.FileID == nil || n.key == "" {
-		return nil, fmt.Errorf("не перенесён файл заметки %d", id)
 	}
 	return &n, nil
 }

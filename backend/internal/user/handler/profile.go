@@ -11,7 +11,6 @@ import (
 )
 
 func (h *UserHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
-
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		platform.BadRequest(w, "неверный id")
@@ -19,16 +18,10 @@ func (h *UserHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	profile, err := h.userService.GetProfile(id)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, profile)
+	platform.Respond(w, 200, profile, err)
 }
 
 func (h *UserHandler) ListProfiles(w http.ResponseWriter, r *http.Request) {
-
 	ids := []int64{}
 	for _, text := range strings.Split(r.URL.Query().Get("ids"), ",") {
 		if text == "" {
@@ -48,16 +41,10 @@ func (h *UserHandler) ListProfiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	list, err := h.userService.ListProfiles(ids)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, list)
+	platform.Respond(w, 200, list, err)
 }
 
 func (h *UserHandler) GetProfileBySecretCode(w http.ResponseWriter, r *http.Request) {
-
 	code := strings.TrimSpace(r.URL.Query().Get("code"))
 	if code == "" {
 		platform.BadRequest(w, "нужен code")
@@ -65,36 +52,22 @@ func (h *UserHandler) GetProfileBySecretCode(w http.ResponseWriter, r *http.Requ
 	}
 
 	profile, err := h.userService.GetProfileBySecretCode(code)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, profile)
+	platform.Respond(w, 200, profile, err)
 }
 
 func (h *UserHandler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
-
 	accountID := platform.CurrentAccountID(r)
 
 	profile, err := h.userService.GetMyProfile(accountID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, profile)
+	platform.Respond(w, 200, profile, err)
 }
 
 func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
-
 	var req struct {
 		DisplayName *string `json:"display_name"`
 		Bio         *string `json:"bio"`
 	}
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		platform.BadRequest(w, "неверный JSON")
+	if !platform.ReadJSON(w, r, &req) {
 		return
 	}
 
@@ -109,12 +82,7 @@ func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	accountID := platform.CurrentAccountID(r)
 
 	profile, err := h.userService.UpdateProfile(accountID, req.DisplayName, req.Bio)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, profile)
+	platform.Respond(w, 200, profile, err)
 }
 
 func (h *UserHandler) SetAvatar(w http.ResponseWriter, r *http.Request) {
@@ -126,29 +94,17 @@ func (h *UserHandler) SetAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile, err := h.userService.SetAvatar(platform.CurrentAccountID(r), req.UploadID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, profile)
+	platform.Respond(w, 200, profile, err)
 }
 
 func (h *UserHandler) DeleteAvatar(w http.ResponseWriter, r *http.Request) {
-
 	accountID := platform.CurrentAccountID(r)
 
 	profile, err := h.userService.DeleteAvatar(accountID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, profile)
+	platform.Respond(w, 200, profile, err)
 }
 
 func (h *UserHandler) GetAvatar(w http.ResponseWriter, r *http.Request) {
-
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		platform.BadRequest(w, "неверный id")

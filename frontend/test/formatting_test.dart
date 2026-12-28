@@ -20,6 +20,13 @@ void main() {
     expect(formatMessageTime(today, inChatList: true), '12:07');
   });
 
+  test('Размеры файлов и квота используют одни единицы измерения', () {
+    expect(fileSizeText(512), '512 Б');
+    expect(fileSizeText(2048), '2 КБ');
+    expect(fileSizeText(3 << 19), '1,5 МБ');
+    expect(fileSizeText(3 << 29), '1,5 ГБ');
+  });
+
   test('Тип файла определяется по содержимому, затем по расширению', () {
     const png = [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10];
     expect(fileMimeType('вставка', png), 'image/png');

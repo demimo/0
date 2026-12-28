@@ -12,11 +12,7 @@ import (
 
 func (h *NoteHandler) Folders(w http.ResponseWriter, r *http.Request) {
 	list, err := h.repo.Folders(platform.CurrentProfileID(r))
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	platform.WriteJSON(w, http.StatusOK, list)
+	platform.Respond(w, http.StatusOK, list, err)
 }
 
 func (h *NoteHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
@@ -33,11 +29,7 @@ func (h *NoteHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	folder, err := h.repo.CreateFolder(platform.CurrentProfileID(r), req.ParentID, strings.TrimSpace(req.Name))
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	platform.WriteJSON(w, http.StatusCreated, folder)
+	platform.Respond(w, http.StatusCreated, folder, err)
 }
 
 func (h *NoteHandler) RenameFolder(w http.ResponseWriter, r *http.Request) {
@@ -116,9 +108,5 @@ func (h *NoteHandler) Apply(op repository.Operation) http.HandlerFunc {
 
 func (h *NoteHandler) Trash(w http.ResponseWriter, r *http.Request) {
 	list, err := h.repo.Trash(platform.CurrentProfileID(r))
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	platform.WriteJSON(w, http.StatusOK, list)
+	platform.Respond(w, http.StatusOK, list, err)
 }

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../task_list.dart';
+import '../widgets/screen_actions.dart';
 import '../widgets/app_dropdown.dart';
 import '../widgets/avatar.dart';
 import '../widgets/new_task_dialog.dart';
@@ -16,15 +18,14 @@ class TasksScreen extends StatefulWidget {
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
-class _TasksScreenState extends State<TasksScreen> {
+class _TasksScreenState extends State<TasksScreen>
+    with ScreenActions<TasksScreen> {
   List<dynamic> _companies = [];
   int _selected = 0;
-  List<dynamic> _tasks = [];
-  List<dynamic> _members = [];
-  Map<int, Map<String, dynamic>> _profiles = {};
+  TaskList _tasks = TaskList();
+  CompanyMembers _members = const CompanyMembers();
   bool _loading = true;
-  bool _loadingMore = false;
-  bool _tasksEnd = false;
+  int _selectionVersion = 0;
 
   bool get _personal => _selected == 0;
 
@@ -35,7 +36,7 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Future<void> _loadCompanies() async {
-    await _run(() async {
+    await runAction(() async {
       final companies = await widget.api.myCompanies();
       if (!mounted) return;
       setState(() => _companies = companies);
@@ -44,77 +45,24 @@ class _TasksScreenState extends State<TasksScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _select(int selected) async {
-    await _run(() async {
-      if (selected == 0) {
-        final tasks = await widget.api.personalTasks();
-        if (!mounted) return;
-        setState(() {
-          _selected = 0;
-          _tasks = tasks;
-          _tasksEnd = false;
-          _members = [];
-          _profiles = {};
-        });
-        return;
-      }
-
-      final tasks = await widget.api.companyTasks(selected);
-      final members = await widget.api.members(selected);
-
-      final profiles = await widget.api.profiles(
-        members.map((m) => m['profile_id'] as int),
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _selected = selected;
-        _tasks = tasks;
-        _tasksEnd = false;
-        _members = members;
-        _profiles = profiles;
-      });
+  Future<void> _select(int selected) => runAction(() async {
+    final version = ++_selectionVersion;
+    final tasks = TaskList(selected == 0 ? null : selected);
+    await tasks.loadMore(widget.api);
+    final members = selected == 0
+        ? const CompanyMembers()
+        : await widget.api.members(selected);
+    if (!mounted || version != _selectionVersion) return;
+    setState(() {
+      _selected = selected;
+      _tasks = tasks;
+      _members = members;
     });
-  }
+  });
 
-  Future<void> _loadMore() async {
-    if (_loadingMore || _tasksEnd || _tasks.isEmpty) return;
-    _loadingMore = true;
-
-    await _run(() async {
-      final beforeId = _tasks.last['id'] as int;
-      final more = _personal
-          ? await widget.api.personalTasks(beforeId: beforeId)
-          : await widget.api.companyTasks(_selected, beforeId: beforeId);
-
-      if (!mounted) return;
-      if (more.isEmpty) {
-        _tasksEnd = true;
-        return;
-      }
-
-      setState(() => _tasks.addAll(more));
-    });
-    _loadingMore = false;
-  }
-
-  String _name(int profileId) =>
-      _profiles[profileId]?['display_name'] as String? ?? '—';
-
-  Future<void> _run(Future<void> Function() action) async {
-    try {
-      await action();
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (e) {
-      _toast('нет связи с сервером');
-    }
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
+  Future<void> _loadMore() => runAction(() async {
+    if (await _tasks.loadMore(widget.api) && mounted) setState(() {});
+  });
 
   Future<void> _openTask(int taskId) async {
     await widget.onOpen(
@@ -123,7 +71,6 @@ class _TasksScreenState extends State<TasksScreen> {
         personal: _personal,
         taskId: taskId,
         members: _members,
-        profiles: _profiles,
       ),
     );
     if (mounted) await _select(_selected);
@@ -133,16 +80,11 @@ class _TasksScreenState extends State<TasksScreen> {
     final selected = _selected;
     final draft = await showNewTaskDialog(
       context,
-      members: _personal
-          ? null
-          : {
-              for (final m in _members)
-                m['profile_id'] as int: _name(m['profile_id']),
-            },
+      members: _personal ? null : _members.names,
     );
     if (draft == null || !mounted) return;
 
-    await _run(() async {
+    await runAction(() async {
       if (selected == 0) {
         await widget.api.createPersonalTask(draft.title, draft.description);
       } else {
@@ -196,7 +138,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     onChanged: _select,
                   ),
                   const SizedBox(height: 12),
-                  if (_tasks.isEmpty)
+                  if (_tasks.items.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(20),
                       child: Text(
@@ -205,7 +147,7 @@ class _TasksScreenState extends State<TasksScreen> {
                         style: TextStyle(color: colors.onSurfaceVariant),
                       ),
                     ),
-                  for (final t in _tasks)
+                  for (final t in _tasks.items)
                     Card(
                       margin: const EdgeInsets.only(bottom: 6),
                       child: ListTile(
@@ -226,7 +168,7 @@ class _TasksScreenState extends State<TasksScreen> {
                               )
                             : Avatar(
                                 api: widget.api,
-                                profile: _profiles[t['responsible_id']],
+                                profile: _members.profiles[t['responsible_id']],
                                 radius: 14,
                               ),
                         title: Text(
@@ -237,8 +179,7 @@ class _TasksScreenState extends State<TasksScreen> {
                         subtitle: Text(
                           [
                             statusName(t['status']),
-                            if (!_personal)
-                              'Поставил: ${_name(t['author_id'])} · Ответственный: ${_name(t['responsible_id'])}',
+                            if (!_personal) _members.taskPeople(t),
                           ].join(' · '),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,

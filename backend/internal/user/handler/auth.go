@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -11,7 +10,6 @@ import (
 
 func (h *UserHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-
 		cookie, err := r.Cookie("session")
 		if err != nil {
 			platform.WriteError(w, service.ErrUnauthorized)
@@ -29,15 +27,12 @@ func (h *UserHandler) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
-
 	var req struct {
 		Login       string `json:"login"`
 		Password    string `json:"password"`
 		DisplayName string `json:"display_name"`
 	}
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		platform.BadRequest(w, "неверный JSON")
+	if !platform.ReadJSON(w, r, &req) {
 		return
 	}
 
@@ -66,14 +61,11 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
-
 	var req struct {
 		Login    string `json:"login"`
 		Password string `json:"password"`
 	}
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		platform.BadRequest(w, "неверный JSON")
+	if !platform.ReadJSON(w, r, &req) {
 		return
 	}
 
@@ -89,7 +81,6 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
-
 	cookie, err := r.Cookie("session")
 
 	if err == nil {
@@ -106,21 +97,14 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) ListSessions(w http.ResponseWriter, r *http.Request) {
-
 	accountID := platform.CurrentAccountID(r)
 	sessionID := platform.CurrentSessionID(r)
 
 	list, err := h.userService.ListSessions(accountID, sessionID)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	platform.WriteJSON(w, 200, list)
+	platform.Respond(w, 200, list, err)
 }
 
 func (h *UserHandler) EndSession(w http.ResponseWriter, r *http.Request) {
-
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		platform.BadRequest(w, "неверный id")
@@ -129,11 +113,5 @@ func (h *UserHandler) EndSession(w http.ResponseWriter, r *http.Request) {
 
 	accountID := platform.CurrentAccountID(r)
 
-	err = h.userService.EndSession(accountID, id)
-	if err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-
-	w.WriteHeader(204)
+	platform.Respond(w, http.StatusNoContent, nil, h.userService.EndSession(accountID, id))
 }

@@ -40,3 +40,17 @@ func Limit(r *http.Request) (int, error) {
 
 	return limit, nil
 }
+
+func ReadPage(w http.ResponseWriter, r *http.Request) (beforeID int64, limit int, ok bool) {
+	beforeID, err := QueryID(r, "before_id")
+	if err != nil {
+		BadRequest(w, "неверный before_id")
+		return 0, 0, false
+	}
+	limit, err = Limit(r)
+	if err != nil {
+		BadRequest(w, "неверный limit")
+		return 0, 0, false
+	}
+	return beforeID, limit, true
+}

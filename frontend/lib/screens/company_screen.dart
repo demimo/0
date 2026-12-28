@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../task_list.dart';
+import '../widgets/screen_actions.dart';
 import '../widgets/app_menu_item.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
@@ -18,13 +20,11 @@ class CompanyScreen extends StatefulWidget {
   State<CompanyScreen> createState() => _CompanyScreenState();
 }
 
-class _CompanyScreenState extends State<CompanyScreen> {
+class _CompanyScreenState extends State<CompanyScreen>
+    with ScreenActions<CompanyScreen> {
   Map<String, dynamic>? _company;
-  List<dynamic> _members = [];
-  List<dynamic> _tasks = [];
-  bool _loadingMore = false;
-  bool _tasksEnd = false;
-  Map<int, Map<String, dynamic>> _profiles = {};
+  CompanyMembers _members = const CompanyMembers();
+  late TaskList _tasks;
   int? _myProfileId;
 
   final _name = TextEditingController();
@@ -36,98 +36,39 @@ class _CompanyScreenState extends State<CompanyScreen> {
     _load();
   }
 
-  String get _myRole {
-    for (final m in _members) {
-      if (m['profile_id'] == _myProfileId) return m['role'];
-    }
-    return 'member';
+  @override
+  void dispose() {
+    _name.dispose();
+    _secretCode.dispose();
+    super.dispose();
   }
+
+  String get _myRole => _members.role(_myProfileId);
 
   bool get _isOwner => _myRole == 'owner';
   bool get _isAdmin => _myRole == 'owner' || _myRole == 'admin';
 
   Future<void> _load() async {
-    await _run(() async {
+    await runAction(() async {
       final me = await widget.api.myProfile();
       final company = await widget.api.company(widget.companyId);
       final members = await widget.api.members(widget.companyId);
-      final tasks = await widget.api.companyTasks(widget.companyId);
-
-      final profiles = await widget.api.profiles(
-        members.map((m) => m['profile_id'] as int),
-      );
-
+      final tasks = TaskList(widget.companyId);
+      await tasks.loadMore(widget.api);
+      if (!mounted) return;
       setState(() {
         _myProfileId = me['id'];
         _company = company;
         _members = members;
         _tasks = tasks;
-        _tasksEnd = false;
-        _profiles = profiles;
         _name.text = company['name'];
       });
     });
   }
 
-  Future<void> _loadMoreTasks() async {
-    if (_loadingMore || _tasksEnd || _tasks.isEmpty) return;
-    _loadingMore = true;
-
-    await _run(() async {
-      final more = await widget.api.companyTasks(
-        widget.companyId,
-        beforeId: _tasks.last['id'] as int,
-      );
-
-      if (more.isEmpty) {
-        _tasksEnd = true;
-        return;
-      }
-
-      setState(() => _tasks.addAll(more));
-    });
-    _loadingMore = false;
-  }
-
-  String _nameOf(int profileId) =>
-      _profiles[profileId]?['display_name'] as String? ?? '—';
-
-  Future<void> _run(Future<void> Function() action, {String? done}) async {
-    try {
-      await action();
-      if (done != null) _toast(done);
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (e) {
-      _toast('нет связи с сервером');
-    }
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<bool> _confirm(String title, String text) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(text),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Да'),
-          ),
-        ],
-      ),
-    );
-    return ok == true;
-  }
+  Future<void> _loadMoreTasks() => runAction(() async {
+    if (await _tasks.loadMore(widget.api) && mounted) setState(() {});
+  });
 
   Future<void> _openTask(int taskId) async {
     await Navigator.push(
@@ -138,7 +79,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
           personal: false,
           taskId: taskId,
           members: _members,
-          profiles: _profiles,
         ),
       ),
     );
@@ -146,16 +86,10 @@ class _CompanyScreenState extends State<CompanyScreen> {
   }
 
   Future<void> _newTask() async {
-    final draft = await showNewTaskDialog(
-      context,
-      members: {
-        for (final m in _members)
-          m['profile_id'] as int: _nameOf(m['profile_id']),
-      },
-    );
+    final draft = await showNewTaskDialog(context, members: _members.names);
     if (draft == null || !mounted) return;
 
-    await _run(() async {
+    await runAction(() async {
       await widget.api.createTask(
         widget.companyId,
         draft.title,
@@ -166,7 +100,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
     }, done: 'Задача создана');
   }
 
-  Future<void> _addByUserCode() => _run(() async {
+  Future<void> _addByUserCode() => runAction(() async {
     await widget.api.addMemberByUserCode(
       widget.companyId,
       _secretCode.text.trim(),
@@ -175,76 +109,81 @@ class _CompanyScreenState extends State<CompanyScreen> {
     await _load();
   }, done: 'Пользователь добавлен');
 
-  Future<void> _changeRole(int profileId, String role) => _run(() async {
+  Future<void> _changeRole(int profileId, String role) => runAction(() async {
     await widget.api.changeRole(widget.companyId, profileId, role);
     await _load();
   }, done: 'Роль изменена');
 
   Future<void> _remove(int profileId) async {
-    if (!await _confirm(
+    if (!await confirmAction(
+      context,
       'Удалить участника?',
-      '${_nameOf(profileId)} будет удалён из компании.',
+      '${_members.name(profileId)} будет удалён из компании.',
     )) {
       return;
     }
-    await _run(() async {
+    await runAction(() async {
       await widget.api.removeMember(widget.companyId, profileId);
       await _load();
     }, done: 'Участник удалён');
   }
 
   Future<void> _transfer(int profileId) async {
-    if (!await _confirm(
+    if (!await confirmAction(
+      context,
       'Передать владение?',
-      '${_nameOf(profileId)} станет владельцем, а вы — админом.',
+      '${_members.name(profileId)} станет владельцем, а вы — админом.',
     )) {
       return;
     }
-    await _run(() async {
+    await runAction(() async {
       await widget.api.transferOwnership(widget.companyId, profileId);
       await _load();
     }, done: 'Владение передано');
   }
 
-  Future<void> _rename() => _run(() async {
+  Future<void> _rename() => runAction(() async {
     await widget.api.renameCompany(widget.companyId, _name.text);
     await _load();
   }, done: 'Название изменено');
 
   Future<void> _regenerateJoinCode() async {
-    if (!await _confirm(
+    if (!await confirmAction(
+      context,
       'Выдать новый код?',
       'Старый код перестанет работать.',
     )) {
       return;
     }
-    await _run(() async {
+    await runAction(() async {
       await widget.api.regenerateJoinCode(widget.companyId);
       await _load();
     }, done: 'Новый код выдан');
   }
 
   Future<void> _leave() async {
-    if (!await _confirm(
+    if (!await confirmAction(
+      context,
       'Выйти из компании?',
       'Вернуться можно будет по коду компании.',
     )) {
       return;
     }
-    await _run(() async {
+    await runAction(() async {
       await widget.api.leaveCompany(widget.companyId);
       if (mounted) Navigator.pop(context);
     });
   }
 
   Future<void> _delete() async {
-    if (!await _confirm(
+    if (!await confirmAction(
+      context,
       'Удалить компанию?',
       'Компания и все участники будут удалены без возможности восстановления.',
     )) {
       return;
     }
-    await _run(() async {
+    await runAction(() async {
       await widget.api.deleteCompany(widget.companyId);
       if (mounted) Navigator.pop(context);
     });
@@ -284,7 +223,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
             ChatView(
               path: widget.api.companyMessagesPath(widget.companyId),
               api: widget.api,
-              profiles: _profiles,
+              profiles: _members.profiles,
               myProfileId: _myProfileId!,
             ),
             _membersTab(),
@@ -297,13 +236,13 @@ class _CompanyScreenState extends State<CompanyScreen> {
 
   Widget _homeTab() {
     return _page([
-      _section('О компании', [
+      SectionCard('О компании', [
         Text(
           _company!['name'],
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 12),
-        Text('Участников: ${_members.length}'),
+        Text('Участников: ${_members.list.length}'),
         Text('Ваша роль: ${_roleName(_myRole)}'),
       ]),
       const SizedBox(height: 16),
@@ -334,22 +273,20 @@ class _CompanyScreenState extends State<CompanyScreen> {
           return false;
         },
         child: _page([
-          if (_tasks.isEmpty)
+          if (_tasks.items.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Text('Задач пока нет', textAlign: TextAlign.center),
             ),
-          for (final t in _tasks)
+          for (final t in _tasks.items)
             Card(
               child: ListTile(
                 leading: Avatar(
                   api: widget.api,
-                  profile: _profiles[t['responsible_id']],
+                  profile: _members.profiles[t['responsible_id']],
                 ),
                 title: Text(t['title']),
-                subtitle: Text(
-                  'Поставил: ${_nameOf(t['author_id'])} · Ответственный: ${_nameOf(t['responsible_id'])}',
-                ),
+                subtitle: Text(_members.taskPeople(t)),
                 trailing: Chip(label: Text(statusName(t['status']))),
                 onTap: () => _openTask(t['id']),
               ),
@@ -362,17 +299,17 @@ class _CompanyScreenState extends State<CompanyScreen> {
 
   Widget _membersTab() {
     return _page([
-      _section('Участники', [for (final m in _members) _memberTile(m)]),
+      SectionCard('Участники', [for (final m in _members.list) _memberTile(m)]),
 
       if (_isAdmin)
-        _section('Добавить по коду пользователя', [
+        SectionCard('Добавить по коду пользователя', [
           TextField(
             controller: _secretCode,
             decoration: const InputDecoration(
               labelText: 'Секретный код пользователя',
             ),
           ),
-          _button('Добавить', _addByUserCode),
+          sectionButton('Добавить', _addByUserCode),
         ]),
     ]);
   }
@@ -380,15 +317,15 @@ class _CompanyScreenState extends State<CompanyScreen> {
   Widget _settingsTab() {
     return _page([
       if (_isOwner)
-        _section('Название', [
+        SectionCard('Название', [
           TextField(
             controller: _name,
             decoration: const InputDecoration(labelText: 'Название'),
           ),
-          _button('Переименовать', _rename),
+          sectionButton('Переименовать', _rename),
         ]),
 
-      _section('Код компании', [
+      SectionCard('Код компании', [
         const Text('Передайте его, чтобы человек вступил сам.'),
         const SizedBox(height: 8),
         Row(
@@ -404,12 +341,12 @@ class _CompanyScreenState extends State<CompanyScreen> {
               icon: const Icon(Icons.copy),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: _company!['join_code']));
-                _toast('Скопировано');
+                toast('Скопировано');
               },
             ),
           ],
         ),
-        _button('Выдать новый код', _regenerateJoinCode),
+        sectionButton('Выдать новый код', _regenerateJoinCode),
       ]),
 
       if (_isOwner) ...[
@@ -434,8 +371,8 @@ class _CompanyScreenState extends State<CompanyScreen> {
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Avatar(api: widget.api, profile: _profiles[profileId]),
-      title: Text('${_nameOf(profileId)}${isMe ? ' (вы)' : ''}'),
+      leading: Avatar(api: widget.api, profile: _members.profiles[profileId]),
+      title: Text('${_members.name(profileId)}${isMe ? ' (вы)' : ''}'),
       subtitle: Text(_roleName(role)),
       trailing: !_isAdmin || !canManage
           ? null
@@ -505,33 +442,6 @@ class _CompanyScreenState extends State<CompanyScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _section(String title, List<Widget> children) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _button(String text, VoidCallback onPressed) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.tonal(onPressed: onPressed, child: Text(text)),
-      ),
     );
   }
 }

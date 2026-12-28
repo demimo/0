@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../widgets/screen_actions.dart';
 import '../dates.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chat_view.dart';
@@ -20,7 +21,8 @@ class MessagesScreen extends StatefulWidget {
   State<MessagesScreen> createState() => _MessagesScreenState();
 }
 
-class _MessagesScreenState extends State<MessagesScreen> {
+class _MessagesScreenState extends State<MessagesScreen>
+    with ScreenActions<MessagesScreen> {
   List<dynamic>? _chats;
   int? _myProfileId;
 
@@ -112,11 +114,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
       );
       if (mounted) await _load();
     } on ApiException catch (e) {
-      _toast(
+      toast(
         e.status == 404 ? 'Пользователь с таким кодом не найден' : e.message,
       );
     } catch (_) {
-      _toast('нет связи с сервером');
+      toast('нет связи с сервером');
     }
   }
 
@@ -129,7 +131,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   Future<void> _openSource(BuildContext ctx, Map<String, dynamic> chat) async {
     final id = chat['id'] as int;
 
-    try {
+    await runAction(() async {
       final Widget screen = switch (chat['kind']) {
         'company' => CompanyScreen(api: widget.api, companyId: id),
         'direct' => ProfileScreen(api: widget.api, profileId: id),
@@ -139,33 +141,20 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (!ctx.mounted) return;
       await Navigator.push(ctx, MaterialPageRoute(builder: (_) => screen));
       if (mounted) await _load();
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (_) {
-      _toast('нет связи с сервером');
-    }
+    });
   }
 
   Future<Widget> _companyTaskScreen(int taskId) async {
     final task = await widget.api.task(false, taskId);
     final members = await widget.api.members(task['company_id']);
 
-    final profiles = await widget.api.profiles(
-      members.map((m) => m['profile_id'] as int),
-    );
-
     return TaskScreen(
       api: widget.api,
       personal: false,
       taskId: taskId,
       members: members,
-      profiles: profiles,
+      initialTask: task,
     );
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   String _preview(Map<String, dynamic> chat) {

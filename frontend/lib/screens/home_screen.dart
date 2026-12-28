@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../widgets/screen_actions.dart';
 import '../dates.dart';
+import '../file_type.dart';
 import '../widgets/avatar.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -15,7 +17,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with ScreenActions<HomeScreen> {
   Map<String, dynamic>? _account;
   Map<String, dynamic>? _profile;
   List<dynamic> _sessions = [];
@@ -33,12 +36,26 @@ class _HomeScreenState extends State<HomeScreen> {
     _load();
   }
 
+  @override
+  VoidCallback get onUnauthorized => widget.onLoggedOut;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _bio.dispose();
+    _login.dispose();
+    _oldPassword.dispose();
+    _newPassword.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    await _run(() async {
+    await runAction(() async {
       final account = await widget.api.me();
       final profile = await widget.api.myProfile();
       final sessions = await widget.api.sessions();
       final storage = await widget.api.storage();
+      if (!mounted) return;
       setState(() {
         _storage = storage;
         _account = account;
@@ -51,27 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _run(Future<void> Function() action, {String? done}) async {
-    try {
-      await action();
-      if (done != null) _toast(done);
-    } on ApiException catch (e) {
-      if (e.status == 401) {
-        widget.onLoggedOut();
-        return;
-      }
-      _toast(e.message);
-    } catch (e) {
-      _toast('нет связи с сервером');
-    }
-  }
-
-  void _toast(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _saveProfile() => _run(
+  Future<void> _saveProfile() => runAction(
     () => widget.api.updateProfile({
       'display_name': _name.text,
       'bio': _bio.text,
@@ -84,62 +81,53 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (file == null) return;
 
-    await _run(() async {
+    await runAction(() async {
       final bytes = await file.xFile.readAsBytes();
       final profile = await widget.api.setAvatar(file.name, bytes);
-      setState(() => _profile = profile);
+      if (mounted) setState(() => _profile = profile);
     }, done: 'Аватар обновлён');
   }
 
-  Future<void> _deleteAvatar() => _run(() async {
+  Future<void> _deleteAvatar() => runAction(() async {
     final profile = await widget.api.deleteAvatar();
-    setState(() => _profile = profile);
+    if (mounted) setState(() => _profile = profile);
   }, done: 'Аватар убран');
 
-  Future<void> _saveLogin() =>
-      _run(() => widget.api.changeLogin(_login.text), done: 'Логин изменён');
+  Future<void> _saveLogin() => runAction(
+    () => widget.api.changeLogin(_login.text),
+    done: 'Логин изменён',
+  );
 
-  Future<void> _savePassword() => _run(() async {
+  Future<void> _savePassword() => runAction(() async {
     await widget.api.changePassword(_oldPassword.text, _newPassword.text);
+    if (!mounted) return;
     _oldPassword.clear();
     _newPassword.clear();
     await _load();
   }, done: 'Пароль изменён, другие сессии завершены');
 
-  Future<void> _regenerateCode() => _run(() async {
+  Future<void> _regenerateCode() => runAction(() async {
     await widget.api.regenerateSecretCode();
     await _load();
   }, done: 'Новый код выдан');
 
-  Future<void> _endSession(int id) => _run(() async {
+  Future<void> _endSession(int id) => runAction(() async {
     await widget.api.endSession(id);
     await _load();
   });
 
   Future<void> _deleteAccount() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Удалить аккаунт?'),
-        content: const Text(
-          'Аккаунт, профиль и все сессии будут удалены без возможности восстановления.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
+    final ok = await confirmAction(
+      context,
+      'Удалить аккаунт?',
+      'Аккаунт, профиль и все сессии будут удалены без возможности восстановления.',
+      confirm: 'Удалить',
     );
-    if (ok != true) return;
-
-    await _run(widget.api.deleteAccount);
-    widget.onLoggedOut();
+    if (!ok || !mounted) return;
+    await runAction(() async {
+      await widget.api.deleteAccount();
+      if (mounted) widget.onLoggedOut();
+    });
   }
 
   @override
@@ -159,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _section('Профиль', [
+                  SectionCard('Профиль', [
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,
@@ -186,11 +174,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       controller: _bio,
                       decoration: const InputDecoration(labelText: 'О себе'),
                     ),
-                    _button('Сохранить профиль', _saveProfile),
+                    sectionButton('Сохранить профиль', _saveProfile),
                   ]),
 
                   if (_storage != null)
-                    _section('Место для файлов', [
+                    SectionCard('Место для файлов', [
                       LinearProgressIndicator(
                         value:
                             (_storage!['used'] as int) /
@@ -198,10 +186,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Занято ${_size(_storage!['used'])} из ${_size(_storage!['quota'])}',
+                        'Занято ${fileSizeText(_storage!['used'])} из ${fileSizeText(_storage!['quota'])}',
                       ),
                     ]),
-                  _section('Секретный код', [
+                  SectionCard('Секретный код', [
                     const Text('Передайте его, чтобы вас добавили в компанию.'),
                     const SizedBox(height: 8),
                     Row(
@@ -219,21 +207,21 @@ class _HomeScreenState extends State<HomeScreen> {
                             Clipboard.setData(
                               ClipboardData(text: _account!['secret_code']),
                             );
-                            _toast('Скопировано');
+                            toast('Скопировано');
                           },
                         ),
                       ],
                     ),
-                    _button('Выдать новый код', _regenerateCode),
+                    sectionButton('Выдать новый код', _regenerateCode),
                   ]),
-                  _section('Логин', [
+                  SectionCard('Логин', [
                     TextField(
                       controller: _login,
                       decoration: const InputDecoration(labelText: 'Логин'),
                     ),
-                    _button('Сменить логин', _saveLogin),
+                    sectionButton('Сменить логин', _saveLogin),
                   ]),
-                  _section('Пароль', [
+                  SectionCard('Пароль', [
                     TextField(
                       controller: _oldPassword,
                       obscureText: true,
@@ -248,9 +236,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         labelText: 'Новый пароль',
                       ),
                     ),
-                    _button('Сменить пароль', _savePassword),
+                    sectionButton('Сменить пароль', _savePassword),
                   ]),
-                  _section('Устройства', [
+                  SectionCard('Устройства', [
                     for (final s in _sessions)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -287,38 +275,5 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-  }
-
-  Widget _section(String title, List<Widget> children) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _button(String text, VoidCallback onPressed) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.tonal(onPressed: onPressed, child: Text(text)),
-      ),
-    );
-  }
-
-  String _size(int bytes) {
-    if (bytes < 1 << 20) return '${(bytes / 1024).round()} КБ';
-    if (bytes < 1 << 30) return '${(bytes / (1 << 20)).toStringAsFixed(1)} МБ';
-    return '${(bytes / (1 << 30)).toStringAsFixed(1)} ГБ';
   }
 }

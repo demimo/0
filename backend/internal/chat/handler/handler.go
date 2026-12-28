@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -24,19 +23,8 @@ func readListParams(w http.ResponseWriter, r *http.Request) (afterID, beforeID i
 		return 0, 0, 0, false
 	}
 
-	beforeID, err = platform.QueryID(r, "before_id")
-	if err != nil {
-		platform.BadRequest(w, "неверный before_id")
-		return 0, 0, 0, false
-	}
-
-	limit, err = platform.Limit(r)
-	if err != nil {
-		platform.BadRequest(w, "неверный limit")
-		return 0, 0, 0, false
-	}
-
-	return afterID, beforeID, limit, true
+	beforeID, limit, ok = platform.ReadPage(w, r)
+	return afterID, beforeID, limit, ok
 }
 
 func readMessage(w http.ResponseWriter, r *http.Request) (string, string, bool) {
@@ -44,8 +32,7 @@ func readMessage(w http.ResponseWriter, r *http.Request) (string, string, bool) 
 		Text     string `json:"text"`
 		UploadID string `json:"upload_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		platform.BadRequest(w, "неверный JSON")
+	if !platform.ReadJSON(w, r, &req) {
 		return "", "", false
 	}
 	text := strings.TrimSpace(req.Text)

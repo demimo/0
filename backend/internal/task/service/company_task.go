@@ -7,37 +7,28 @@ import (
 	"backend/internal/task/models"
 )
 
-func (s *TaskService) CreateCompanyTask(profileID, companyID, responsibleID int64, title, description string) (*models.CompanyTask, error) {
+func (s *TaskService) CreateCompanyTask(profileID, companyID, responsibleID int64, title, description string) (*models.Task, error) {
 
 	_, err := s.companyService.GetMember(profileID, companyID)
 	if err != nil {
 		return nil, err
 	}
 
-	_, err = s.companyService.GetMember(responsibleID, companyID)
-	if errors.Is(err, companyservice.ErrNotMember) {
-		return nil, ErrResponsibleNotMember
-	}
-	if err != nil {
+	if err := s.checkResponsible(responsibleID, companyID); err != nil {
 		return nil, err
 	}
 
-	task := &models.CompanyTask{
+	task := &models.Task{
 		CompanyID:     companyID,
 		AuthorID:      profileID,
 		ResponsibleID: responsibleID,
 		Title:         title,
 		Description:   description,
 	}
-	err = s.companyTaskRepo.Create(task)
-	if err != nil {
-		return nil, err
-	}
-
-	return task, nil
+	return task, s.companyTaskRepo.Create(task)
 }
 
-func (s *TaskService) ListCompanyTasks(profileID, companyID, beforeID int64, limit int) ([]*models.CompanyTask, error) {
+func (s *TaskService) ListCompanyTasks(profileID, companyID, beforeID int64, limit int) ([]*models.Task, error) {
 
 	_, err := s.companyService.GetMember(profileID, companyID)
 	if err != nil {
@@ -47,15 +38,7 @@ func (s *TaskService) ListCompanyTasks(profileID, companyID, beforeID int64, lim
 	return s.companyTaskRepo.ListByCompany(companyID, beforeID, limit)
 }
 
-func (s *TaskService) ListCompanyTasksByIDs(ids []int64) ([]*models.CompanyTask, error) {
-	return s.companyTaskRepo.ListByIDs(ids)
-}
-
-func (s *TaskService) ListMyCompanyTaskIDs(profileID int64) ([]int64, error) {
-	return s.companyTaskRepo.ListIDsByPerson(profileID)
-}
-
-func (s *TaskService) GetCompanyTask(profileID, taskID int64) (*models.CompanyTask, error) {
+func (s *TaskService) GetCompanyTask(profileID, taskID int64) (*models.Task, error) {
 
 	task, err := s.companyTaskRepo.GetByID(taskID)
 	if err != nil {
@@ -70,75 +53,47 @@ func (s *TaskService) GetCompanyTask(profileID, taskID int64) (*models.CompanyTa
 	return task, nil
 }
 
-func (s *TaskService) UpdateCompanyTask(profileID, taskID int64, title, description, status *string) (*models.CompanyTask, error) {
-
+func (s *TaskService) editableCompanyTask(profileID, taskID int64) (*models.Task, error) {
 	task, err := s.companyTaskRepo.GetByID(taskID)
 	if err != nil {
 		return nil, err
 	}
-
 	member, err := s.companyService.GetMember(profileID, task.CompanyID)
 	if err != nil {
 		return nil, err
 	}
-
 	if profileID != task.AuthorID && profileID != task.ResponsibleID && !member.IsAdmin() {
 		return nil, ErrNotParticipant
 	}
-
-	if status != nil && *status != "new" && *status != "in_progress" && *status != "done" {
-		return nil, ErrBadStatus
-	}
-
-	if title != nil {
-		task.Title = *title
-	}
-	if description != nil {
-		task.Description = *description
-	}
-	if status != nil {
-		task.Status = *status
-	}
-
-	err = s.companyTaskRepo.Update(task)
-	if err != nil {
-		return nil, err
-	}
-
 	return task, nil
 }
 
-func (s *TaskService) ChangeResponsible(profileID, taskID, responsibleID int64) (*models.CompanyTask, error) {
-
-	task, err := s.companyTaskRepo.GetByID(taskID)
+func (s *TaskService) UpdateCompanyTask(profileID, taskID int64, changes models.Changes) (*models.Task, error) {
+	task, err := s.editableCompanyTask(profileID, taskID)
 	if err != nil {
 		return nil, err
 	}
+	return updateTask(task, changes, s.companyTaskRepo.Update)
+}
 
-	member, err := s.companyService.GetMember(profileID, task.CompanyID)
-	if err != nil {
-		return nil, err
-	}
-
-	if profileID != task.AuthorID && profileID != task.ResponsibleID && !member.IsAdmin() {
-		return nil, ErrNotParticipant
-	}
-
-	_, err = s.companyService.GetMember(responsibleID, task.CompanyID)
+func (s *TaskService) checkResponsible(profileID, companyID int64) error {
+	_, err := s.companyService.GetMember(profileID, companyID)
 	if errors.Is(err, companyservice.ErrNotMember) {
-		return nil, ErrResponsibleNotMember
+		return ErrResponsibleNotMember
 	}
+	return err
+}
+
+func (s *TaskService) ChangeResponsible(profileID, taskID, responsibleID int64) (*models.Task, error) {
+	task, err := s.editableCompanyTask(profileID, taskID)
 	if err != nil {
 		return nil, err
 	}
-
+	if err := s.checkResponsible(responsibleID, task.CompanyID); err != nil {
+		return nil, err
+	}
 	task.ResponsibleID = responsibleID
-	err = s.companyTaskRepo.Update(task)
-	if err != nil {
-		return nil, err
-	}
-
-	return task, nil
+	return task, s.companyTaskRepo.Update(task)
 }
 
 func (s *TaskService) DeleteCompanyTask(profileID, taskID int64) error {
