@@ -92,7 +92,6 @@ class Notes extends ChangeNotifier {
   final Api api;
   final NoteTree tree;
   final text = TextEditingController();
-  Iterable<Map<String, dynamic>> get items => tree.items.values;
   int? id;
   int? _newFolderId;
   String title = '';

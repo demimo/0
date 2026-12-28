@@ -44,11 +44,11 @@ func (s *FileService) ReplaceObject(tx *sql.Tx, file *models.File, oldKey string
 }
 
 func (s *FileService) DownloadURL(id int64) (string, error) {
-	file, err := s.fileRepo.GetByID(id)
+	key, name, err := s.fileRepo.DownloadInfo(id)
 	if err != nil {
 		return "", err
 	}
-	return s.storage.DownloadURL(file.Key, file.Name)
+	return s.storage.DownloadURL(key, name)
 }
 
 func (s *FileService) Release(tx *sql.Tx, ids []int64) error {

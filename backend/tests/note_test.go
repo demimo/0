@@ -20,9 +20,10 @@ func TestNotes(t *testing.T) {
 		t.Fatalf("пустая заметка: %v", first.body)
 	}
 	item := fmt.Sprintf("%s/%.0f", path, first.body["id"])
-	for _, method := range []string{"GET", "PUT", "DELETE"} {
-		expect(t, "чужая заметка "+method, b.do(method, item, map[string]string{"title": "x"}), http.StatusNotFound)
-	}
+	selection := map[string]any{"note_ids": []any{first.body["id"]}}
+	expect(t, "чтение чужой заметки", b.do("GET", item, nil), http.StatusNotFound)
+	expect(t, "изменение чужой заметки", b.do("PUT", item, map[string]string{"title": "x"}), http.StatusNotFound)
+	expect(t, "удаление чужой заметки", b.do("POST", path+"/delete", selection), http.StatusNotFound)
 	if len(b.do("GET", path, nil).list) != 0 {
 		t.Fatal("в списке есть чужая заметка")
 	}
@@ -59,6 +60,6 @@ func TestNotes(t *testing.T) {
 	if a.readText(a.do("GET", item, nil)) != "" {
 		t.Fatal("текст не очищен")
 	}
-	expect(t, "удаление", a.do("DELETE", item, nil), http.StatusNoContent)
+	expect(t, "удаление", a.do("POST", path+"/delete", selection), http.StatusNoContent)
 	expect(t, "удалённая заметка", a.do("GET", item, nil), http.StatusNotFound)
 }

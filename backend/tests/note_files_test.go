@@ -28,7 +28,7 @@ func TestNoteTrash(t *testing.T) {
 
 	expect(t, "без авторизации", newClient(t).do("GET", base+"/trash", nil), http.StatusUnauthorized)
 	expect(t, "активную папку нельзя очистить", a.do("POST", base+"/purge", folder), http.StatusNotFound)
-	expect(t, "отдельное удаление", a.do("DELETE", path(second), nil), http.StatusNoContent)
+	expect(t, "отдельное удаление", a.do("POST", base+"/delete", item), http.StatusNoContent)
 	expect(t, "удаление дерева", a.do("POST", base+"/delete", map[string]any{
 		"note_ids": []any{first}, "folder_ids": []any{root, child},
 	}), http.StatusNoContent)
@@ -106,7 +106,7 @@ func TestNoteFiles(t *testing.T) {
 	if a.do("GET", "/me/storage", nil).body["used"] != float64(len(data)) {
 		t.Fatal("копирование удвоило расход квоты")
 	}
-	expect(t, "в корзину", a.do("DELETE", path, nil), http.StatusNoContent)
+	expect(t, "в корзину", a.do("POST", base+"/delete", selection), http.StatusNoContent)
 	check(a, file, http.StatusNotFound)
 	expect(t, "очистка оригинала", a.do("POST", base+"/purge", selection), http.StatusNoContent)
 	check(a, copyPath, http.StatusOK)

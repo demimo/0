@@ -184,7 +184,6 @@ func main() {
 	mux.HandleFunc("POST /me/notes/purge", requireAuth(noteHandler.Apply(noterepository.Purge)))
 	mux.HandleFunc("GET /me/notes/{id}", requireAuth(noteHandler.Get))
 	mux.HandleFunc("PUT /me/notes/{id}", requireAuth(noteHandler.Update))
-	mux.HandleFunc("DELETE /me/notes/{id}", requireAuth(noteHandler.Delete))
 	mux.HandleFunc("GET /me/note-folders", requireAuth(noteHandler.Folders))
 	mux.HandleFunc("POST /me/note-folders", requireAuth(noteHandler.CreateFolder))
 	mux.HandleFunc("PUT /me/note-folders/{id}", requireAuth(noteHandler.RenameFolder))

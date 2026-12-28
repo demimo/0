@@ -118,17 +118,3 @@ func (h *NoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 	note, err := h.repo.Update(platform.CurrentProfileID(r), id, req.Title, req.Upload, req.IfUpdatedAt)
 	platform.Respond(w, http.StatusOK, note, err)
 }
-
-func (h *NoteHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	id, err := platform.PathID(r, "id")
-	if err != nil || id < 1 {
-		platform.BadRequest(w, "неверный id")
-		return
-	}
-	group := models.Destination{Selection: models.Selection{NoteIDs: []int64{id}}}
-	if _, err := h.repo.Apply(platform.CurrentProfileID(r), repository.Delete, []models.Destination{group}); err != nil {
-		platform.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}

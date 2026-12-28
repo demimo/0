@@ -55,7 +55,7 @@ void main() {
         'preview': 'Второй ввод',
         'upload_id': 'upload-2',
       });
-      expect(notes.items.single['preview'], 'Второй ввод');
+      expect(notes.tree.items.values.single['preview'], 'Второй ввод');
       expect(notes.pending, isFalse);
       expect(notes.isOpen, isFalse);
     },
@@ -85,7 +85,7 @@ void main() {
       fail = false;
       expect(await notes.save(), isTrue);
       expect(notes.saveError, isNull);
-      expect(notes.items.single['preview'], '  текст\n');
+      expect(notes.tree.items.values.single['preview'], '  текст\n');
     },
   );
 }

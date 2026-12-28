@@ -113,7 +113,7 @@ void main() {
     addTearDown(notes.dispose);
     notes.tree.remember(item(1));
     await notes.apply(NoteOperation.copy, {noteRef(1)});
-    expect(notes.items, hasLength(2));
+    expect(notes.tree.items, hasLength(2));
     await notes.undo();
     expect(removed, [2]);
     expect(notes.tree.items.keys, [1]);
