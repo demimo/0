@@ -17,8 +17,8 @@ func (r *FileRepo) ExpireUploads(before time.Time) error {
 	return err
 }
 
-// Убираем метаданные и ставим объект в очередь атомарно. Проверяем
-// также старые сообщения личных задач и файлы в корзине.
+// Убираем метаданные и ставим объект в очередь атомарно.
+// Файлы в корзине по-прежнему считаются используемыми.
 const retireUnused = `WITH unused AS (
 		DELETE FROM files.files f WHERE %s
 			AND NOT EXISTS (SELECT 1 FROM notes.notes n WHERE n.file_id=f.id)
@@ -26,7 +26,6 @@ const retireUnused = `WITH unused AS (
 			AND NOT EXISTS (SELECT 1 FROM chats.company_messages m WHERE m.file_id=f.id)
 			AND NOT EXISTS (SELECT 1 FROM chats.direct_messages m WHERE m.file_id=f.id)
 			AND NOT EXISTS (SELECT 1 FROM chats.company_task_messages m WHERE m.file_id=f.id)
-			AND NOT EXISTS (SELECT 1 FROM chats.personal_task_messages m WHERE m.file_id=f.id)
 		RETURNING key
 	) INSERT INTO files.retired_objects (key) SELECT key FROM unused`
 

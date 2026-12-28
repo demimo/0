@@ -7,15 +7,15 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-func Migrate(db *sql.DB, module string, migrations embed.FS) error {
+//go:embed migrations/*.sql
+var migrations embed.FS
 
+func Migrate(db *sql.DB) error {
 	goose.SetBaseFS(migrations)
-	goose.SetTableName("public.goose_" + module)
-
-	err := goose.SetDialect("postgres")
-	if err != nil {
+	goose.SetTableName("public.goose_db_version")
+	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
 
-	return goose.Up(db, ".")
+	return goose.Up(db, "migrations")
 }

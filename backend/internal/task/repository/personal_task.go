@@ -3,7 +3,6 @@ package repository
 import (
 	"database/sql"
 
-	"backend/internal/platform"
 	"backend/internal/task/models"
 )
 
@@ -73,27 +72,18 @@ func (r *PersonalTaskRepo) Update(t *models.Task) error {
 	return err
 }
 
-func (r *PersonalTaskRepo) Delete(id int64, onDelete func(*sql.Tx, []int64) error) error {
-	return platform.InTx(r.db, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM personal_tasks WHERE id=$1", id); err != nil {
-			return err
-		}
-		return onDelete(tx, []int64{id})
-	})
+func (r *PersonalTaskRepo) Delete(id int64) error {
+	_, err := r.db.Exec("DELETE FROM personal_tasks WHERE id=$1", id)
+	return err
 }
 
-func (r *PersonalTaskRepo) DeleteByAuthor(tx *sql.Tx, profileID int64) ([]int64, error) {
-	return platform.Collect[int64](tx, "DELETE FROM tasks.personal_tasks WHERE author_id=$1 RETURNING id", profileID)
+func (r *PersonalTaskRepo) DeleteByAuthor(tx *sql.Tx, profileID int64) error {
+	_, err := tx.Exec("DELETE FROM tasks.personal_tasks WHERE author_id=$1", profileID)
+	return err
 }
 
-func (r *PersonalTaskRepo) DeleteOrphans(onDelete func(*sql.Tx, []int64) error) error {
-	return platform.InTx(r.db, func(tx *sql.Tx) error {
-		ids, err := platform.Collect[int64](tx, `DELETE FROM personal_tasks t
-			WHERE NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id=t.author_id)
-			RETURNING t.id`)
-		if err != nil || len(ids) == 0 {
-			return err
-		}
-		return onDelete(tx, ids)
-	})
+func (r *PersonalTaskRepo) DeleteOrphans() error {
+	_, err := r.db.Exec(`DELETE FROM personal_tasks t
+		WHERE NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id=t.author_id)`)
+	return err
 }

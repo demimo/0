@@ -29,14 +29,6 @@ func (s *ChatService) DeleteCompanyTaskMessages(tx *sql.Tx, ids []int64) error {
 	return s.fileService.Release(tx, files)
 }
 
-func (s *ChatService) DeletePersonalTaskMessages(tx *sql.Tx, ids []int64) error {
-	files, err := s.repo.DeletePersonal(tx, ids)
-	if err != nil {
-		return err
-	}
-	return s.fileService.Release(tx, files)
-}
-
 func (s *ChatService) Cleanup(_ time.Time) error {
 	return s.repo.DeleteOrphans()
 }

@@ -50,5 +50,5 @@ func (s *TaskService) DeletePersonalTask(profileID, taskID int64) error {
 		return err
 	}
 
-	return s.personalTaskRepo.Delete(taskID, s.messages.DeletePersonalTaskMessages)
+	return s.personalTaskRepo.Delete(taskID)
 }

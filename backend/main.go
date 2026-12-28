@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"log"
 	"net/http"
 	"os"
@@ -15,29 +14,23 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	chathandler "backend/internal/chat/handler"
-	chatmigrations "backend/internal/chat/migrations"
 	chatmodels "backend/internal/chat/models"
 	chatrepository "backend/internal/chat/repository"
 	chatservice "backend/internal/chat/service"
 	companyhandler "backend/internal/company/handler"
-	companymigrations "backend/internal/company/migrations"
 	companyrepository "backend/internal/company/repository"
 	companyservice "backend/internal/company/service"
 	filehandler "backend/internal/file/handler"
-	filemigrations "backend/internal/file/migrations"
 	filerepository "backend/internal/file/repository"
 	fileservice "backend/internal/file/service"
 	"backend/internal/file/storage"
 	notehandler "backend/internal/note/handler"
-	notemigrations "backend/internal/note/migrations"
 	noterepository "backend/internal/note/repository"
 	"backend/internal/platform"
 	taskhandler "backend/internal/task/handler"
-	taskmigrations "backend/internal/task/migrations"
 	taskrepository "backend/internal/task/repository"
 	taskservice "backend/internal/task/service"
 	userhandler "backend/internal/user/handler"
-	usermigrations "backend/internal/user/migrations"
 	"backend/internal/user/repository"
 	"backend/internal/user/service"
 )
@@ -61,26 +54,11 @@ func main() {
 		log.Fatalf("неверный MAX_UPLOAD_MB: %s", env("MAX_UPLOAD_MB"))
 	}
 
-	sharedDB := openDB(dsn, "public")
-	defer sharedDB.Close()
-
-	modules := []struct {
-		name       string
-		migrations embed.FS
-	}{
-		{"users", usermigrations.FS},
-		{"companies", companymigrations.FS},
-		{"tasks", taskmigrations.FS},
-		{"files", filemigrations.FS},
-		{"notes", notemigrations.FS},
-		{"chats", chatmigrations.FS},
+	migrationDB := openDB(dsn, "public")
+	if err := platform.Migrate(migrationDB); err != nil {
+		log.Fatalf("миграции: %v", err)
 	}
-	for _, m := range modules {
-		err := platform.Migrate(sharedDB, m.name, m.migrations)
-		if err != nil {
-			log.Fatalf("миграции %s: %v", m.name, err)
-		}
-	}
+	migrationDB.Close()
 
 	userDB := openDB(dsn, "users")
 	defer userDB.Close()

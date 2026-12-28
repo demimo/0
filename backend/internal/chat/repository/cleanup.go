@@ -20,11 +20,6 @@ func (r *ChatRepo) DeleteByTask(tx *sql.Tx, ids []int64) ([]int64, error) {
 	return deleteMessages(tx, "DELETE FROM chats.company_task_messages WHERE task_id=ANY($1)", ids)
 }
 
-// Исторические переписки личных задач храним до удаления самой задачи.
-func (r *ChatRepo) DeletePersonal(tx *sql.Tx, ids []int64) ([]int64, error) {
-	return deleteMessages(tx, "DELETE FROM chats.personal_task_messages WHERE task_id=ANY($1)", ids)
-}
-
 const abandonedDialog = `NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id=m.author_id)
 	AND NOT EXISTS (SELECT 1 FROM users.profiles p WHERE p.id=m.recipient_id)`
 
@@ -39,7 +34,5 @@ func (r *ChatRepo) DeleteOrphans() error {
         WHERE NOT EXISTS (SELECT 1 FROM companies.companies c WHERE c.id=m.company_id)`)
 	_, taskErr := r.db.Exec(`DELETE FROM company_task_messages m
         WHERE NOT EXISTS (SELECT 1 FROM tasks.company_tasks t WHERE t.id=m.task_id)`)
-	_, personalErr := r.db.Exec(`DELETE FROM personal_task_messages m
-        WHERE NOT EXISTS (SELECT 1 FROM tasks.personal_tasks t WHERE t.id=m.task_id)`)
-	return errors.Join(dialogErr, companyErr, taskErr, personalErr)
+	return errors.Join(dialogErr, companyErr, taskErr)
 }
